@@ -1,0 +1,7 @@
+{
+  "appId": "com.sonora.player",
+  "appName": "Sonora",
+  "webDir": "dist",
+  "backgroundColor": "#000000",
+  "ios": { "contentInset": "never" }
+}

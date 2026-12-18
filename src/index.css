@@ -1,0 +1,191 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    --aura-bg: #0b0d12;
+    --aura-bg-elevated: #151923;
+    --aura-surface: rgba(255, 255, 255, 0.08);
+    --aura-surface-hover: rgba(255, 255, 255, 0.14);
+    --aura-border: rgba(255, 255, 255, 0.12);
+    --aura-text: #ffffff;
+    --aura-text-muted: rgba(255, 255, 255, 0.66);
+    --aura-accent: #ffffff;
+    --aura-accent-soft: rgba(255, 255, 255, 0.55);
+    --aura-accent-fg: #0b0d12;
+    --aura-tint: rgba(40, 50, 72, 0.42);
+    --aura-header-top: rgba(11, 13, 18, 0.25);
+    --aura-header-bottom: rgba(11, 13, 18, 0.94);
+    --aura-range-track: rgba(255, 255, 255, 0.22);
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--aura-bg);
+    color: var(--aura-text);
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+    transition: background-color 450ms ease, color 300ms ease;
+  }
+
+  body {
+    background-color: var(--aura-bg);
+    color: var(--aura-text);
+    transition: background-color 450ms ease, color 300ms ease;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.aura-theme-transition {
+  transition: background-color 450ms ease, color 300ms ease, border-color 350ms ease;
+}
+
+/* Aura blurred cover backdrop */
+.aura-header-backdrop {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.aura-header-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: -28px;
+  z-index: -2;
+  background-image: var(--aura-cover);
+  background-position: center;
+  background-size: cover;
+  filter: blur(28px) saturate(1.18) brightness(0.62);
+  transform: scale(1.14);
+}
+
+.aura-header-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, var(--aura-header-top) 0%, var(--aura-header-bottom) 100%);
+  transition: background 450ms ease;
+}
+
+/* Aura spinning vinyl disc - full-bleed circular crop */
+.aura-vinyl {
+  position: relative;
+  width: min(74vw, 38vh, 320px);
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: var(--aura-bg-elevated);
+  border: 2px solid var(--aura-border);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.48), 0 0 0 1px var(--aura-border);
+  will-change: transform;
+  animation: aura-spin 14s linear infinite;
+  animation-play-state: paused;
+}
+
+.aura-vinyl.playing {
+  animation-play-state: running;
+}
+
+@keyframes aura-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Equalizer animation bars on active track row */
+.aura-eq-bar {
+  height: 14px;
+  transform-origin: 50% 100%;
+  will-change: transform;
+  animation: aura-bounce 0.8s ease-in-out infinite alternate;
+}
+
+.aura-eq-bar:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.aura-eq-bar:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes aura-bounce {
+  0% {
+    transform: scaleY(0.22);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aura-eq-bar {
+    animation: none !important;
+  }
+}
+
+/* Clean custom range slider */
+input[type='range'].aura-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='range'].aura-range:focus {
+  outline: none;
+}
+
+input[type='range'].aura-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+}
+
+input[type='range'].aura-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 9999px;
+  background: var(--aura-text);
+  border: 2px solid var(--aura-bg);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type='range'].aura-range:hover::-webkit-slider-thumb,
+input[type='range'].aura-range:active::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+
+/* Hide scrollbar cleanly where needed */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
