@@ -1,8 +1,11 @@
 import {Capacitor} from '@capacitor/core';
+import {LocalNotifications} from '@capacitor/local-notifications';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   Check,
+  Ban,
   Disc,
+  RotateCcw,
   FolderPlus,
   Gauge,
   Globe,
@@ -32,10 +35,12 @@ import {
 import {AuraActionSheet, type SheetAction} from './components/aura/AuraActionSheet';
 import {AuraCategoryView} from './components/aura/AuraCategoryView';
 import {AuraDialog} from './components/aura/AuraDialog';
+import {AuraDocModal} from './components/aura/AuraDocModal';
+import {AuraQueueModal} from './components/aura/AuraQueueModal';
+import {AuraSplash} from './components/aura/AuraSplash';
 import {AuraInfoModal} from './components/aura/AuraInfoModal';
 import {AuraNowPlaying} from './components/aura/AuraNowPlaying';
 import {AuraSearchPanel} from './components/aura/AuraSearchPanel';
-import {AuraSystemPreviewModal} from './components/aura/AuraSystemPreviewModal';
 import {AuraTrackArt} from './components/aura/AuraTrackArt';
 import {AuraTrackPickerModal} from './components/aura/AuraTrackPickerModal';
 import {EqualizerPanel} from './components/EqualizerPanel';
@@ -52,7 +57,6 @@ import {
 import {
   clearAllTracksAndBlobs,
   deleteTrackAndBlob,
-  DEMO_TRACKS,
   loadAllTracksMeta,
   loadAuraSettings,
   loadFavorites,
@@ -65,6 +69,11 @@ import {
   saveTrackAndBlob,
   updateTrackMeta,
 } from './lib/auraDb';
+import {areAdsRemoved, initAds, onTrackChanged, openPrivacyOptions} from './lib/ads';
+import {purchaseRemoveAds, restoreRemoveAds} from './lib/billing';
+import {buildBackup, parseBackup, restoreBackup} from './lib/backup';
+import {getErrorCount, getErrorReport} from './lib/errorLog';
+import {saveTextFile, shareOrCopyText} from './lib/share';
 import {DEFAULT_COVER_THEME, extractCoverTheme} from './lib/colorTint';
 import {formatDuration} from './lib/formatters';
 import {LANG_NAMES, resolveLang, SUPPORTED_LANGS, t, tCount} from './lib/i18n';
@@ -118,7 +127,9 @@ export default function App() {
   const [isNowPlayingOpen, setIsNowPlayingOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isEqOpen, setIsEqOpen] = useState(false);
-  const [isSystemPreviewOpen, setIsSystemPreviewOpen] = useState(false);
+  const [isQueueOpen, setIsQueueOpen] = useState(false);
+  const [docView, setDocView] = useState<{url: string; title: string} | null>(null);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
   const [infoModal, setInfoModal] = useState<{
     mode: 'info' | 'lyrics';
     track: AuraTrack;
@@ -197,6 +208,62 @@ export default function App() {
     onTrackPlayed: handleTrackPlayed,
     onErrorToast: toast,
   });
+
+
+  // ---- Anúncios (AdMob) -------------------------------------------------
+  const [adsRemoved, setAdsRemovedState] = useState<boolean>(() => areAdsRemoved());
+  const playerRef = useRef(player);
+  playerRef.current = player;
+  const lastAdTrackIdRef = useRef<string | null>(null);
+  const isNativeApp = Capacitor.isNativePlatform() || import.meta.env.VITE_PREVIEW === '1';
+
+  useEffect(() => {
+    void initAds();
+  }, []);
+
+  // Android 13+: sem esta permissão a notificação de mídia não aparece.
+  useEffect(() => {
+    if (Capacitor.getPlatform() !== 'android') return;
+    void LocalNotifications.requestPermissions().catch(() => {});
+  }, []);
+
+  // A cada troca de faixa (momento natural de pausa) tenta mostrar um anúncio.
+  useEffect(() => {
+    const id = player.currentTrackId;
+    if (!id || id === lastAdTrackIdRef.current) return;
+    const isFirst = lastAdTrackIdRef.current === null;
+    lastAdTrackIdRef.current = id;
+    if (isFirst || adsRemoved) return;
+    const timer = window.setTimeout(() => {
+      void onTrackChanged(
+        () => playerRef.current.pauseAudio(),
+        () => void playerRef.current.playAudio(),
+      );
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [player.currentTrackId, adsRemoved]);
+
+  const handleRemoveAds = useCallback(async () => {
+    const result = await purchaseRemoveAds();
+    if (result === 'ok') {
+      setAdsRemovedState(true);
+      toast(t(lang, 'adsRemovedMsg'));
+    } else if (result === 'unavailable') {
+      toast(t(lang, 'purchaseUnavailable'));
+    } else if (result === 'error') {
+      toast(t(lang, 'purchaseFailed'));
+    }
+  }, [lang, toast]);
+
+  const handleRestorePurchase = useCallback(async () => {
+    const ok = await restoreRemoveAds();
+    if (ok) {
+      setAdsRemovedState(true);
+      toast(t(lang, 'adsRemovedMsg'));
+    } else {
+      toast(t(lang, 'nothingToRestore'));
+    }
+  }, [lang, toast]);
 
   // Extract full adaptive theme from the currently playing track's cover art
   useEffect(() => {
@@ -280,8 +347,16 @@ export default function App() {
   useEffect(() => {
     const win = window as unknown as {__androidBack?: () => boolean};
     win.__androidBack = () => {
+      if (docView) {
+        setDocView(null);
+        return true;
+      }
       if (dialog) {
         setDialog(null);
+        return true;
+      }
+      if (isQueueOpen) {
+        setIsQueueOpen(false);
         return true;
       }
       if (sheet) {
@@ -294,10 +369,6 @@ export default function App() {
       }
       if (pickerPlaylistId) {
         setPickerPlaylistId(null);
-        return true;
-      }
-      if (isSystemPreviewOpen) {
-        setIsSystemPreviewOpen(false);
         return true;
       }
       if (isEqOpen) {
@@ -326,7 +397,7 @@ export default function App() {
     return () => {
       delete win.__androidBack;
     };
-  }, [dialog, group, infoModal, isEqOpen, isNowPlayingOpen, isSearchOpen, isSystemPreviewOpen, openPlaylistId, pickerPlaylistId, sheet, view]);
+  }, [dialog, docView, group, infoModal, isEqOpen, isQueueOpen, isNowPlayingOpen, isSearchOpen, openPlaylistId, pickerPlaylistId, sheet, view]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -335,7 +406,6 @@ export default function App() {
         setSheet(null);
         setDialog(null);
         setInfoModal(null);
-        setIsSystemPreviewOpen(false);
         setIsEqOpen(false);
         setIsNowPlayingOpen(false);
         setIsSearchOpen(false);
@@ -448,25 +518,6 @@ export default function App() {
     [lang, player, toast, tracks]
   );
 
-  const loadDemoTracks = useCallback(async () => {
-    const toAdd = DEMO_TRACKS.filter((d) => !tracks.some((tr) => tr.id === d.id));
-    if (toAdd.length === 0) {
-      toast('Faixas de demonstração já carregadas');
-      return;
-    }
-    for (const demo of toAdd) {
-      await saveTrackAndBlob(demo);
-    }
-    const merged = [...tracks, ...toAdd];
-    setTracks(merged);
-    if (!player.currentTrackId) {
-      void player.loadTrackById(toAdd[0].id, {
-        autoplay: true,
-        customQueue: merged.filter((tr) => !tr.hidden).map((tr) => tr.id),
-      });
-    }
-    toast(`${toAdd.length} faixas carregadas`);
-  }, [player, toast, tracks]);
 
   const toggleFavorite = useCallback(
     (id: string) => {
@@ -820,15 +871,9 @@ export default function App() {
             },
           ]
         : []),
-      {
-        id: 'demo',
-        label: t(lang, 'loadDemo'),
-        icon: <Sparkles className="w-4 h-4" />,
-        onClick: () => void loadDemoTracks(),
-      },
     ];
     setSheet({title: t(lang, 'add'), actions});
-  }, [isIOS, lang, loadDemoTracks]);
+  }, [isIOS, lang]);
 
   const openLanguageMenu = useCallback(() => {
     const prefs: LangPref[] = ['auto', ...SUPPORTED_LANGS];
@@ -848,16 +893,48 @@ export default function App() {
     });
   }, [lang, settings.lang, updateSettings]);
 
+  const exportBackup = useCallback(async () => {
+    const file = buildBackup(tracks, favorites, playlists, settings);
+    const day = new Date().toISOString().slice(0, 10);
+    await saveTextFile(`aura-backup-${day}.json`, JSON.stringify(file, null, 2));
+  }, [favorites, playlists, settings, tracks]);
+
+  const importBackup = useCallback(
+    async (file: File | undefined) => {
+      if (!file) return;
+      const parsed = parseBackup(await file.text());
+      if (!parsed) {
+        toast(t(lang, 'backupInvalid'));
+        return;
+      }
+      const result = restoreBackup(parsed, tracks, favorites, playlists);
+      setFavorites(new Set(result.favorites));
+      saveFavorites(result.favorites);
+      setPlaylists(result.playlists);
+      savePlaylists(result.playlists);
+      updateSettings(result.settings);
+      toast(
+        result.missing > 0
+          ? `${t(lang, 'backupRestored')} · ${result.missing} ${t(lang, 'backupMissing')}`
+          : t(lang, 'backupRestored'),
+      );
+    },
+    [favorites, lang, playlists, toast, tracks, updateSettings],
+  );
+
+  const sendErrorReport = useCallback(async () => {
+    if (getErrorCount() === 0) {
+      toast(t(lang, 'errorReportNone'));
+      return;
+    }
+    const ok = await shareOrCopyText('Aura', getErrorReport(Capacitor.getPlatform()));
+    if (ok) toast(t(lang, 'errorReportCopied'));
+  }, [lang, toast]);
+
   const openSettingsSheet = useCallback(() => {
     setSheet({
       title: t(lang, 'settings'),
       actions: [
-        {
-          id: 'system-preview',
-          label: t(lang, 'systemPreview'),
-          icon: <Disc className="w-4 h-4" />,
-          onClick: () => setIsSystemPreviewOpen(true),
-        },
         {
           id: 'eq',
           label: t(lang, 'equalizer'),
@@ -891,12 +968,68 @@ export default function App() {
           icon: <Globe className="w-4 h-4" />,
           onClick: openLanguageMenu,
         },
+        ...(isNativeApp && !adsRemoved
+          ? [
+              {
+                id: 'remove-ads',
+                label: t(lang, 'removeAds'),
+                icon: <Ban className="w-4 h-4" />,
+                onClick: () => void handleRemoveAds(),
+              },
+              {
+                id: 'restore-purchase',
+                label: t(lang, 'restorePurchase'),
+                icon: <RotateCcw className="w-4 h-4" />,
+                onClick: () => void handleRestorePurchase(),
+              },
+              {
+                id: 'ad-privacy',
+                label: t(lang, 'adPrivacyOptions'),
+                icon: <Globe className="w-4 h-4" />,
+                onClick: () => void openPrivacyOptions(),
+              },
+            ]
+          : []),
+        {
+          id: 'backup-export',
+          label: t(lang, 'backupExport'),
+          icon: <Globe className="w-4 h-4" />,
+          onClick: () => void exportBackup(),
+        },
+        {
+          id: 'backup-import',
+          label: t(lang, 'backupImport'),
+          icon: <Globe className="w-4 h-4" />,
+          onClick: () => backupInputRef.current?.click(),
+        },
+        {
+          id: 'error-report',
+          label: t(lang, 'errorReport'),
+          icon: <Globe className="w-4 h-4" />,
+          onClick: () => void sendErrorReport(),
+        },
         {
           id: 'privacy',
           label: t(lang, 'privacyPolicy'),
           icon: <Globe className="w-4 h-4" />,
           onClick: () => {
-            window.location.href = '/politica-de-privacidade.html';
+            setDocView({url: '/politica-de-privacidade.html', title: t(lang, 'privacyPolicy')});
+          },
+        },
+        {
+          id: 'terms',
+          label: t(lang, 'termsOfUse'),
+          icon: <Globe className="w-4 h-4" />,
+          onClick: () => {
+            setDocView({url: '/termos-de-uso.html', title: t(lang, 'termsOfUse')});
+          },
+        },
+        {
+          id: 'licenses',
+          label: t(lang, 'openSourceLicenses'),
+          icon: <Globe className="w-4 h-4" />,
+          onClick: () => {
+            setDocView({url: '/licencas.html', title: t(lang, 'openSourceLicenses')});
           },
         },
         {
@@ -928,6 +1061,12 @@ export default function App() {
       ],
     });
   }, [
+    adsRemoved,
+    exportBackup,
+    sendErrorReport,
+    handleRemoveAds,
+    handleRestorePurchase,
+    isNativeApp,
     cycleSpeed,
     lang,
     openLanguageMenu,
@@ -938,27 +1077,43 @@ export default function App() {
     unhideAll,
   ]);
 
-  const openQueueSheet = useCallback(() => {
+  const queueUpcoming = useMemo(() => {
     const idx = player.currentTrackId ? player.queue.indexOf(player.currentTrackId) : -1;
-    const nextTracks = player.queue
-      .slice(idx + 1, idx + 16)
+    return player.queue
+      .slice(idx + 1)
       .map((id) => visibleTracks.find((tr) => tr.id === id))
       .filter((tr): tr is AuraTrack => Boolean(tr));
+  }, [player.currentTrackId, player.queue, visibleTracks]);
 
-    if (nextTracks.length === 0) {
+  const openQueueSheet = useCallback(() => {
+    if (queueUpcoming.length === 0) {
       toast(t(lang, 'noMoreQueue'));
       return;
     }
-    setSheet({
-      title: t(lang, 'upNext'),
-      actions: nextTracks.map((tr) => ({
-        id: tr.id,
-        label: tr.name,
-        icon: <Music4 className="w-4 h-4" />,
-        onClick: () => void player.loadTrackById(tr.id),
-      })),
-    });
-  }, [lang, player, toast, visibleTracks]);
+    setIsQueueOpen(true);
+  }, [lang, queueUpcoming.length, toast]);
+
+  const queueRemove = useCallback(
+    (id: string) => player.setQueue((q) => q.filter((x) => x !== id)),
+    [player],
+  );
+
+  const queueMove = useCallback(
+    (id: string, direction: -1 | 1) => {
+      const pos = queueUpcoming.findIndex((tr) => tr.id === id);
+      const neighbor = queueUpcoming[pos + direction];
+      if (!neighbor) return;
+      player.setQueue((q) => {
+        const next = [...q];
+        const a1 = next.indexOf(id);
+        const b1 = next.indexOf(neighbor.id);
+        if (a1 < 0 || b1 < 0) return q;
+        [next[a1], next[b1]] = [next[b1], next[a1]];
+        return next;
+      });
+    },
+    [player, queueUpcoming],
+  );
 
   const recentTracks = useMemo(
     () =>
@@ -1080,6 +1235,20 @@ export default function App() {
 
                 <div className="flex items-center gap-1.5">
                   {!Capacitor.isNativePlatform() && <PWAInstallButton lang={lang} compact />}
+                  {isNativeApp && !adsRemoved && (
+                    <button
+                      type="button"
+                      onClick={() => void handleRemoveAds()}
+                      style={{
+                        backgroundColor: 'var(--aura-surface)',
+                        color: 'var(--aura-text)',
+                      }}
+                      className="min-h-[38px] px-3 rounded-full text-xs font-bold inline-flex items-center gap-1 hover:opacity-80 transition whitespace-nowrap border"
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      <span>{t(lang, 'removeAds')}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={openAddSheet}
@@ -1112,6 +1281,7 @@ export default function App() {
                 <div className="flex items-center gap-4 min-w-0">
                   <button
                     type="button"
+                    aria-label={t(lang, 'nowPlayingUpper')}
                     onClick={() => player.currentTrack && setIsNowPlayingOpen(true)}
                     className="shrink-0"
                   >
@@ -1136,20 +1306,6 @@ export default function App() {
                         ? `${player.currentTrack.artist} · ${player.currentTrack.album}`
                         : t(lang, 'dragOrAdd')}
                     </p>
-                    {!player.currentTrack && visibleTracks.length === 0 && (
-                      <button
-                        type="button"
-                        onClick={() => void loadDemoTracks()}
-                        style={{
-                          backgroundColor: 'var(--aura-surface)',
-                          borderColor: 'var(--aura-border)',
-                        }}
-                        className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border hover:opacity-85 transition"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>{t(lang, 'loadDemo')}</span>
-                      </button>
-                    )}
                   </div>
                 </div>
 
@@ -1161,7 +1317,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => updateSettings({isMuted: !settings.isMuted})}
-                        aria-label="Volume"
+                        aria-label={t(lang, 'volume')}
                         className="p-1.5 text-[var(--aura-text-muted)] hover:text-[var(--aura-text)]"
                       >
                         {settings.isMuted || settings.volume === 0 ? (
@@ -1176,7 +1332,7 @@ export default function App() {
                         max={1}
                         step={0.02}
                         value={settings.isMuted ? 0 : settings.volume}
-                        aria-label="Volume"
+                        aria-label={t(lang, 'volume')}
                         onChange={(e) =>
                           updateSettings({
                             volume: parseFloat(e.target.value),
@@ -1226,7 +1382,7 @@ export default function App() {
                       type="button"
                       disabled={!player.currentTrack}
                       onClick={() => player.playPreviousTrack()}
-                      aria-label="Anterior"
+                      aria-label={t(lang, 'prevTrack')}
                       className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full disabled:opacity-40"
                     >
                       <SkipBack className="w-5 h-5 fill-current" />
@@ -1239,7 +1395,7 @@ export default function App() {
                           ? fileInputRef.current?.click()
                           : void player.togglePlay()
                       }
-                      aria-label={player.isPlaying ? 'Pausar' : 'Reproduzir'}
+                      aria-label={player.isPlaying ? t(lang, 'pause') : t(lang, 'play')}
                       style={{
                         backgroundColor: 'var(--aura-accent)',
                         color: 'var(--aura-accent-fg)',
@@ -1257,7 +1413,7 @@ export default function App() {
                       type="button"
                       disabled={!player.currentTrack}
                       onClick={() => player.playNextTrack(false)}
-                      aria-label="Seguinte"
+                      aria-label={t(lang, 'nextTrack')}
                       className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full disabled:opacity-40"
                     >
                       <SkipForward className="w-5 h-5 fill-current" />
@@ -1271,7 +1427,7 @@ export default function App() {
                           ['Repetir: desligado', 'Repetir: lista', 'Repetir: faixa'][next]
                         );
                       }}
-                      aria-label="Repetir"
+                      aria-label={t(lang, 'repeat')}
                       className={`min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full transition ${
                         settings.repeatMode > 0
                           ? 'text-[var(--aura-text)] bg-[var(--aura-surface-hover)]'
@@ -1317,7 +1473,7 @@ export default function App() {
                     max={player.duration || 1}
                     step={0.1}
                     value={Math.min(player.currentTime, player.duration || 1)}
-                    aria-label="Progresso"
+                    aria-label={t(lang, 'progress')}
                     onChange={(e) => player.seekTo(parseFloat(e.target.value))}
                     style={{
                       background: `linear-gradient(to right, ${coverTheme.text} ${progressPct}%, ${coverTheme.rangeTrack} ${progressPct}%)`,
@@ -1549,7 +1705,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void player.togglePlay()}
-                aria-label={player.isPlaying ? 'Pausar' : 'Reproduzir'}
+                aria-label={player.isPlaying ? t(lang, 'pause') : t(lang, 'play')}
                 style={{
                   backgroundColor: 'var(--aura-accent)',
                   color: 'var(--aura-accent-fg)',
@@ -1565,7 +1721,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => player.playNextTrack(false)}
-                aria-label="Seguinte"
+                aria-label={t(lang, 'nextTrack')}
                 className="min-h-[44px] min-w-[44px] grid place-items-center text-[var(--aura-text-muted)] hover:text-[var(--aura-text)] transition"
               >
                 <SkipForward className="w-5 h-5" />
@@ -1646,6 +1802,7 @@ export default function App() {
 
       {/* 5-Band Equalizer */}
       <EqualizerPanel
+        lang={lang}
         isOpen={isEqOpen}
         isIOS={isIOS}
         onClose={() => setIsEqOpen(false)}
@@ -1661,28 +1818,31 @@ export default function App() {
         }}
       />
 
-      {/* Lock Screen, Notification Bar & iOS/Android Widgets Preview */}
-      <AuraSystemPreviewModal
-        isOpen={isSystemPreviewOpen}
-        track={player.currentTrack}
-        isPlaying={player.isPlaying}
-        isFavorite={
-          player.currentTrack ? favorites.has(player.currentTrack.id) : false
-        }
-        currentTime={player.currentTime}
-        duration={player.duration}
-        coverTheme={coverTheme}
+      <AuraSplash lang={lang} />
+
+      <AuraQueueModal
+        isOpen={isQueueOpen}
+        current={player.currentTrack}
+        upcoming={queueUpcoming}
         lang={lang}
         rtl={isRtl}
-        onClose={() => setIsSystemPreviewOpen(false)}
-        onTogglePlay={() => void player.togglePlay()}
-        onPrev={() => player.playPreviousTrack()}
-        onNext={() => player.playNextTrack(false)}
-        onSeek={player.seekTo}
-        onToggleFavorite={() =>
-          player.currentTrack && toggleFavorite(player.currentTrack.id)
-        }
-        onLoadDemo={() => void loadDemoTracks()}
+        onClose={() => setIsQueueOpen(false)}
+        onPlay={(id) => void player.loadTrackById(id)}
+        onRemove={queueRemove}
+        onMove={queueMove}
+      />
+
+      <AuraDocModal doc={docView} lang={lang} rtl={isRtl} onClose={() => setDocView(null)} />
+
+      <input
+        ref={backupInputRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={(e) => {
+          void importBackup(e.target.files?.[0]);
+          e.target.value = '';
+        }}
       />
 
       {/* Song Info / Lyrics Modal */}

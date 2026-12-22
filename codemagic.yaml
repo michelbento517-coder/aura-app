@@ -1,10 +1,10 @@
 workflows:
   ios:
-    name: Sonora iOS
+    name: Aura iOS
     instance_type: mac_mini_m2
     max_build_duration: 45
     integrations:
-      app_store_connect: Sonora   # nome da integração criada no Codemagic (ver passo a passo)
+      app_store_connect: Aura   # nome da integração criada no Codemagic (ver passo a passo)
     environment:
       node: 22
       xcode: latest

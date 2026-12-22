@@ -244,7 +244,7 @@ export const AuraNowPlaying: React.FC<AuraNowPlayingProps> = ({
               max={duration || 1}
               step={0.1}
               value={Math.min(currentTime, duration || 1)}
-              aria-label="Progresso"
+              aria-label={t(lang, 'progress')}
               onChange={(e) => onSeek(parseFloat(e.target.value))}
               style={{
                 background: `linear-gradient(to right, ${coverTheme.text} ${progressPct}%, ${coverTheme.rangeTrack} ${progressPct}%)`,
@@ -275,7 +275,7 @@ export const AuraNowPlaying: React.FC<AuraNowPlayingProps> = ({
             <button
               type="button"
               onClick={onPrev}
-              aria-label="Anterior"
+              aria-label={t(lang, 'prevTrack')}
               className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-full hover:bg-[var(--aura-surface)] transition"
             >
               <SkipBack className="w-7 h-7 fill-current" />
@@ -284,7 +284,7 @@ export const AuraNowPlaying: React.FC<AuraNowPlayingProps> = ({
             <button
               type="button"
               onClick={onTogglePlay}
-              aria-label={isPlaying ? 'Pausar' : 'Reproduzir'}
+              aria-label={isPlaying ? t(lang, 'pause') : t(lang, 'play')}
               style={{
                 backgroundColor: 'var(--aura-accent)',
                 color: 'var(--aura-accent-fg)',
@@ -301,7 +301,7 @@ export const AuraNowPlaying: React.FC<AuraNowPlayingProps> = ({
             <button
               type="button"
               onClick={onNext}
-              aria-label="Seguinte"
+              aria-label={t(lang, 'nextTrack')}
               className="min-h-[48px] min-w-[48px] flex items-center justify-center rounded-full hover:bg-[var(--aura-surface)] transition"
             >
               <SkipForward className="w-7 h-7 fill-current" />
@@ -310,7 +310,7 @@ export const AuraNowPlaying: React.FC<AuraNowPlayingProps> = ({
             <button
               type="button"
               onClick={onCycleRepeat}
-              aria-label="Repetir"
+              aria-label={t(lang, 'repeat')}
               className={`min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full transition ${
                 settings.repeatMode > 0
                   ? 'text-[var(--aura-text)] bg-[var(--aura-surface-hover)]'

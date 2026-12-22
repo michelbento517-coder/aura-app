@@ -1,8 +1,11 @@
 import React from 'react';
 import {RotateCcw, SlidersHorizontal, X} from 'lucide-react';
 import {EQ_LABELS, EQ_PRESETS} from '../hooks/useAuraPlayer';
+import {t} from '../lib/i18n';
+import type {LangCode} from '../types/aura';
 
 interface EqualizerPanelProps {
+  lang: LangCode;
   isOpen: boolean;
   isIOS?: boolean;
   onClose: () => void;
@@ -13,6 +16,7 @@ interface EqualizerPanelProps {
 }
 
 export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
+  lang,
   isOpen,
   isIOS = false,
   onClose,
@@ -59,7 +63,7 @@ export const EqualizerPanel: React.FC<EqualizerPanelProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Fechar equalizador"
+              aria-label={t(lang, 'close')}
               className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[var(--aura-text-muted)] hover:text-[var(--aura-text)] hover:bg-[var(--aura-surface)] transition"
             >
               <X className="w-5 h-5" />

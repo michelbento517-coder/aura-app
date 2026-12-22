@@ -126,7 +126,7 @@ export const AuraSearchPanel: React.FC<AuraSearchPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenTrackMenu(track)}
-                    aria-label="Opções"
+                    aria-label={t(lang, 'options')}
                     className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-[var(--aura-text-muted)] hover:text-[var(--aura-text)]"
                   >
                     <MoreVertical className="w-4 h-4" />

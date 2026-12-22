@@ -1,3 +1,4 @@
+import * as sysMedia from '../lib/mediaSession';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {getTrackBlobUrl, updateTrackMeta} from '../lib/auraDb';
 import type {AuraSettings, AuraTrack, RepeatMode} from '../types/aura';
@@ -17,11 +18,6 @@ export const EQ_PRESETS: Array<{
   {id: 'acoustic', name: 'Acústico', gains: [2, 3, 1, 2, 3]},
   {id: 'podcast', name: 'Voz', gains: [-4, 0, 5, 4, -1]},
 ];
-
-interface AndroidBridge {
-  update?: (title: string, artist: string, playing: boolean, pos: number, dur: number, coverB64: string) => void;
-  trackChanged?: () => void;
-}
 
 interface UseAuraPlayerOptions {
   tracks: AuraTrack[];
@@ -146,20 +142,17 @@ export function useAuraPlayer({
 
   const syncMediaPosition = useCallback(
     (pos?: number, dur?: number) => {
-      if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
       const audio = audioRef.current;
       const resolvedDur =
         dur ??
         (audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : duration);
       if (!Number.isFinite(resolvedDur) || resolvedDur <= 0) return;
       const resolvedPos = pos ?? (audio ? audio.currentTime : 0);
-      try {
-        navigator.mediaSession.setPositionState({
-          duration: resolvedDur,
-          playbackRate: settings.playbackRate,
-          position: Math.max(0, Math.min(resolvedPos, resolvedDur)),
-        });
-      } catch {}
+      sysMedia.setPositionState({
+        duration: resolvedDur,
+        playbackRate: settings.playbackRate,
+        position: Math.max(0, Math.min(resolvedPos, resolvedDur)),
+      });
     },
     [duration, settings.playbackRate]
   );
@@ -240,21 +233,10 @@ export function useAuraPlayer({
         URL.revokeObjectURL(prevUrl);
       }
 
-      const bridge = (window as unknown as {AndroidApp?: AndroidBridge}).AndroidApp;
-      if (bridge?.trackChanged) {
-        try {
-          bridge.trackChanged();
-        } catch {}
-      }
-
       if (autoplay) {
         ensureWebAudio();
         wantPlayRef.current = true;
-        try {
-          if ('mediaSession' in navigator) {
-            navigator.mediaSession.playbackState = 'playing';
-          }
-        } catch {}
+        sysMedia.setPlaybackState('playing');
         try {
           await audio.play();
           setIsPlaying(true);
@@ -419,18 +401,14 @@ export function useAuraPlayer({
 
     const onPlay = () => {
       setIsPlaying(true);
-      try {
-        if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
-      } catch {}
+      sysMedia.setPlaybackState('playing');
       syncMediaPosition(audio.currentTime || 0);
     };
     const onPause = () => {
       // Avoid flickering OS Lock Screen / Notification Bar to paused state during track swaps
       if (isSwitchingTrackRef.current || audio.ended) return;
       setIsPlaying(false);
-      try {
-        if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
-      } catch {}
+      sysMedia.setPlaybackState('paused');
       syncMediaPosition(audio.currentTime || 0);
     };
     const onPlaying = () => {
@@ -489,9 +467,9 @@ export function useAuraPlayer({
     syncMediaPosition,
   ]);
 
-  // Media Session API for real Android notification bar & iOS/Android lock-screen controls
+  // Controles reais no sistema: notificação (Android), tela de bloqueio e fones (Android/iOS)
   useEffect(() => {
-    if (!('mediaSession' in navigator) || !currentTrack) return;
+    if (!currentTrack) return;
 
     const resolveArtworkSrc = (src: string) => {
       if (src.startsWith('data:') || src.startsWith('blob:') || src.startsWith('http')) {
@@ -533,32 +511,21 @@ export function useAuraPlayer({
           },
         ];
 
-    try {
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: currentTrack.name,
-        artist: currentTrack.artist,
-        album: currentTrack.album,
-        artwork,
-      });
-    } catch {}
+    sysMedia.setMetadata({
+      title: currentTrack.name,
+      artist: currentTrack.artist,
+      album: currentTrack.album,
+      artwork,
+    });
 
-    const setHandler = (action: MediaSessionAction, fn: MediaSessionActionHandler | null) => {
-      try {
-        navigator.mediaSession.setActionHandler(action, fn);
-      } catch {}
-    };
-
-    setHandler('play', () => void playAudio());
-    setHandler('pause', () => pauseAudio());
-    setHandler('stop', () => pauseAudio());
-    setHandler('previoustrack', () => playPreviousTrack());
-    setHandler('nexttrack', () => playNextTrack(false));
-    setHandler('seekto', (d) => {
+    sysMedia.setActionHandler('play', () => void playAudio());
+    sysMedia.setActionHandler('pause', () => pauseAudio());
+    sysMedia.setActionHandler('stop', () => pauseAudio());
+    sysMedia.setActionHandler('previoustrack', () => playPreviousTrack());
+    sysMedia.setActionHandler('nexttrack', () => playNextTrack(false));
+    sysMedia.setActionHandler('seekto', (d) => {
       if (d && typeof d.seekTime === 'number') seekTo(d.seekTime);
     });
-    // Explicitly unset podcast-style seekbackward/seekforward so iOS shows Previous/Next track buttons
-    setHandler('seekbackward', null);
-    setHandler('seekforward', null);
   }, [currentTrack, pauseAudio, playAudio, playNextTrack, playPreviousTrack, seekTo]);
 
   useEffect(() => {
@@ -603,7 +570,6 @@ export function useAuraPlayer({
       __mediaCmd?: (cmd: string) => void;
       __adOpen?: () => void;
       __adClosed?: () => void;
-      AndroidApp?: AndroidBridge;
     };
     let interrupted = false;
     let adHold = false;
@@ -651,26 +617,6 @@ export function useAuraPlayer({
       delete win.__adClosed;
     };
   }, [duration, isPlaying, pauseAudio, playAudio, playNextTrack, playPreviousTrack, seekTo, togglePlay]);
-
-  // Push live state to Android native bridge (Notification Bar, Lock Screen & Home Widget)
-  const lastAndroidSyncRef = useRef(0);
-  useEffect(() => {
-    const win = window as unknown as {AndroidApp?: AndroidBridge};
-    if (!win.AndroidApp?.update || !currentTrack) return;
-    const now = Date.now();
-    if (isPlaying && now - lastAndroidSyncRef.current < 900) return;
-    lastAndroidSyncRef.current = now;
-    try {
-      win.AndroidApp.update(
-        currentTrack.name,
-        currentTrack.artist,
-        isPlaying,
-        Math.floor(currentTime),
-        Math.floor(duration),
-        currentTrack.cover || ''
-      );
-    } catch {}
-  }, [currentTime, currentTrack, duration, isPlaying]);
 
   // Sleep timer countdown
   useEffect(() => {

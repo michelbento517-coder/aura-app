@@ -189,3 +189,61 @@ input[type='range'].aura-range:active::-webkit-slider-thumb {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Índice A–Z: bolha da letra e destaque da linha de destino */
+@keyframes aura-letter-pop {
+  0% { opacity: 0; transform: translateY(-50%) scale(0.6); }
+  100% { opacity: 1; transform: translateY(-50%) scale(1); }
+}
+.aura-letter-pop {
+  animation: aura-letter-pop 140ms ease-out both;
+}
+@keyframes aura-row-flash {
+  0% { background-color: var(--aura-surface-hover); }
+  100% { background-color: transparent; }
+}
+.aura-row-flash {
+  animation: aura-row-flash 900ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aura-letter-pop,
+  .aura-row-flash {
+    animation: none !important;
+  }
+}
+
+/* Listas grandes: o navegador só desenha as linhas que estão na tela */
+li[data-letter] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 65px;
+}
+
+/* Abertura do app (AuraSplash) */
+.as-root{position:fixed;inset:0;z-index:200;background:#000;overflow:hidden;transition:opacity .4s ease;touch-action:manipulation}
+.as-root.as-out{opacity:0;pointer-events:none}
+.as-ring,.as-dot,.as-bars,.as-title,.as-tag{position:absolute;left:50%;top:44%}
+.as-ring{width:40px;height:40px;margin:-20px 0 0 -20px;border:1.5px solid #7F77DD;border-radius:50%;opacity:0}
+.as-dot{width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#CECBF6;opacity:0}
+.as-bars{display:flex;gap:6px;align-items:center;height:84px;transform:translate(-50%,-50%)}
+.as-bars i{display:block;width:7px;height:84px;border-radius:4px;background:#AFA9EC;opacity:0;transform:scaleY(0)}
+.as-title{transform:translate(-50%,-50%);font-family:var(--font-display,inherit);font-size:42px;font-weight:500;color:#EEEDFE;letter-spacing:.5em;padding-left:.5em;opacity:0;white-space:nowrap}
+.as-tag{top:calc(44% + 44px);transform:translateX(-50%);font-size:13px;color:#AFA9EC;white-space:nowrap;opacity:0}
+.as-full .as-ring{animation:as-ring 1.5s ease-out forwards}
+.as-full .as-r2{animation-delay:.25s}.as-full .as-r3{animation-delay:.5s}
+.as-full .as-dot{animation:as-dot 2.2s ease-out forwards}
+.as-full .as-bars i{animation:as-bar 1.7s ease-in-out forwards;animation-delay:calc(.35s + var(--i)*.06s)}
+.as-full .as-title{animation:as-title .8s ease-out 2s forwards}
+.as-full .as-tag{animation:as-fade .6s ease-out 2.5s forwards}
+.as-short .as-ring{animation:as-ring .9s ease-out forwards}
+.as-short .as-r2{animation-delay:.12s}.as-short .as-r3{animation-delay:.24s}
+.as-short .as-dot{animation:as-dot .5s ease-out forwards}
+.as-short .as-bars{display:none}
+.as-short .as-title{animation:as-title .5s ease-out .25s forwards}
+.as-short .as-tag{animation:as-fade .4s ease-out .6s forwards}
+.as-still .as-title{opacity:1;letter-spacing:.12em}
+.as-still .as-tag{opacity:.9}
+@keyframes as-ring{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(14)}}
+@keyframes as-dot{0%{opacity:0;transform:scale(0)}12%{opacity:1;transform:scale(1)}85%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.4)}}
+@keyframes as-bar{0%{opacity:0;transform:scaleY(0)}15%{opacity:1;transform:scaleY(.3)}35%{transform:scaleY(var(--h))}50%{transform:scaleY(.4)}68%{transform:scaleY(var(--h))}88%{opacity:1;transform:scaleY(.1)}100%{opacity:0;transform:scaleY(.1)}}
+@keyframes as-title{0%{opacity:0;letter-spacing:.5em}100%{opacity:1;letter-spacing:.12em}}
+@keyframes as-fade{0%{opacity:0}100%{opacity:.9}}

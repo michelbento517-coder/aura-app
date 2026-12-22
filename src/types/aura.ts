@@ -1,4 +1,3 @@
-export type BuiltInPreset = 'horizon' | 'nordic' | 'glass';
 
 export type CategoryType = 'local' | 'favorites' | 'playlists' | 'added';
 export type CategoryTab = 'musicas' | 'artistas' | 'albuns' | 'pastas';
@@ -40,8 +39,6 @@ export interface AuraTrack {
   lyrics: string;
   added: number;
   hidden?: boolean;
-  isBuiltIn?: boolean;
-  builtInPreset?: BuiltInPreset;
 }
 
 export interface AuraPlaylist {

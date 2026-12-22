@@ -1,4 +1,4 @@
-# Sonora
+# Aura
 
 Leitor de música e vídeo offline (React + Vite) empacotado com Capacitor para Android e iOS.
 
@@ -29,3 +29,26 @@ Para .ipa na App Store é obrigatória uma conta Apple Developer.
 Edite `resources/icon.png` (1024x1024) e `resources/splash.png`, depois `npm run icons`.
 
 Depois de mudar o código web: `npm run cap:sync`.
+
+## Termos, licença e privacidade
+- `LICENSE` (licença do software), `public/termos-de-uso.html`, `public/politica-de-privacidade.html` e `public/licencas.html` (bibliotecas de terceiros). Revise-os (nome, contato, lei aplicável) antes de publicar nas lojas.
+
+## Anúncios (AdMob) e "Remover anúncios"
+- Código em `src/lib/ads.ts` (frequência no topo do arquivo) e `src/lib/billing.ts`.
+- Android e iOS usam seus IDs reais do AdMob (intersticial). Os IDs estão em `ads.ts`, `AndroidManifest.xml` e `Info.plist`.
+- "Remover anúncios" é uma compra única com o produto `remove_ads`, que precisa ser criado no Google Play Console / App Store Connect.
+
+## Controles no sistema (notificação e tela de bloqueio)
+- `src/lib/mediaSession.ts` usa o plugin `@capgo/capacitor-media-session`: notificação de mídia real no Android e "Tocando agora" no iOS, com play/pausa, anterior/próxima e barra de progresso.
+- Android 13+ pede a permissão de notificações na primeira abertura (sem ela a notificação não aparece).
+- Widgets da tela inicial não estão implementados (exigem código nativo Kotlin/Swift).
+
+## Publicação, testes e backup
+- `store/` — checklist das lojas, respostas de privacidade, textos da ficha e lista de testes num aparelho real.
+- `npm test` — testes automáticos (índice A–Z e backup). Rodam também no GitHub Actions.
+- Android assinado: workflow **Release Android** (precisa dos segredos descritos em `store/LEIA-ME.md`).
+- As músicas, no app, ficam na pasta do app (`src/lib/mediaStorage.ts`); no navegador, no IndexedDB.
+
+## Abertura animada
+`src/components/aura/AuraSplash.tsx` (+ estilos `.as-*` em `src/index.css`): anéis → barras de equalizador → nome.
+Versão completa (~3,3 s) na primeira abertura do dia, curta (~1,3 s) nas outras, estática com "reduzir movimento"; toque pula.

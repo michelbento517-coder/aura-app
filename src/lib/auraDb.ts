@@ -1,6 +1,6 @@
 import type {AuraPlaylist, AuraSettings, AuraTrack} from '../types/aura';
 import {fixAudioBlob} from './audioTags';
-import {synthesizeBuiltInAudioBlob} from './synthAudio';
+import {isFsMarker, mediaUrl, removeAllMedia, removeMedia, writeMedia} from './mediaStorage';
 
 const DB_NAME = 'ProMusicPlayerDB';
 const DB_VERSION = 2;
@@ -22,60 +22,6 @@ export const DEFAULT_AURA_SETTINGS: AuraSettings = {
   npVisualMode: 'vinyl',
   lastTrackId: null,
 };
-
-export const DEMO_TRACKS: AuraTrack[] = [
-  {
-    id: 'aura-demo-horizon',
-    name: 'Horizonte Noturno',
-    artist: 'Estúdio Aura',
-    album: 'Atmosferas Offline',
-    folder: 'Demo',
-    fname: 'Horizonte Noturno.wav',
-    key: 'aura-demo-horizon',
-    mimeType: 'audio/wav',
-    sizeBytes: 4939244,
-    duration: 28,
-    cover: '/src/assets/images/cover_midnight_horizon_1797515398539.jpg',
-    lyrics: '',
-    added: 1765000000000,
-    isBuiltIn: true,
-    builtInPreset: 'horizon',
-  },
-  {
-    id: 'aura-demo-nordic',
-    name: 'Ecos do Norte',
-    artist: 'Estúdio Aura',
-    album: 'Paisagens Acústicas',
-    folder: 'Demo',
-    fname: 'Ecos do Norte.wav',
-    key: 'aura-demo-nordic',
-    mimeType: 'audio/wav',
-    sizeBytes: 5644844,
-    duration: 32,
-    cover: '/src/assets/images/cover_nordic_echoes_1797515400153.jpg',
-    lyrics: '',
-    added: 1765000001000,
-    isBuiltIn: true,
-    builtInPreset: 'nordic',
-  },
-  {
-    id: 'aura-demo-glass',
-    name: 'Pulso de Cristal',
-    artist: 'Estúdio Aura',
-    album: 'Síntese Pura',
-    folder: 'Demo',
-    fname: 'Pulso de Cristal.wav',
-    key: 'aura-demo-glass',
-    mimeType: 'audio/wav',
-    sizeBytes: 4233644,
-    duration: 24,
-    cover: '/src/assets/images/cover_glass_pulse_1797515400100.jpg',
-    lyrics: '',
-    added: 1765000002000,
-    isBuiltIn: true,
-    builtInPreset: 'glass',
-  },
-];
 
 function openAuraDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -154,12 +100,16 @@ export async function loadAllTracksMeta(): Promise<AuraTrack[]> {
 }
 
 export async function saveTrackAndBlob(track: AuraTrack, blob?: Blob): Promise<void> {
+  // No app, o arquivo vai para a pasta do app; se falhar, cai no IndexedDB.
+  const stored: Blob | {fsPath: string} | undefined = blob
+    ? (await writeMedia(track.id, blob, track.fname)) ?? blob
+    : undefined;
   const db = await openAuraDb();
-  const stores = blob ? [STORE_TRACKS, STORE_BLOBS] : [STORE_TRACKS];
+  const stores = stored ? [STORE_TRACKS, STORE_BLOBS] : [STORE_TRACKS];
   const tx = db.transaction(stores, 'readwrite');
   tx.objectStore(STORE_TRACKS).put(track);
-  if (blob) {
-    tx.objectStore(STORE_BLOBS).put(blob, track.id);
+  if (stored) {
+    tx.objectStore(STORE_BLOBS).put(stored, track.id);
   }
   await new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
@@ -174,6 +124,10 @@ export async function updateTrackMeta(track: AuraTrack): Promise<void> {
 
 export async function deleteTrackAndBlob(id: string): Promise<void> {
   const db = await openAuraDb();
+  const stored = await reqPromise(
+    db.transaction([STORE_BLOBS], 'readonly').objectStore(STORE_BLOBS).get(id) as IDBRequest<unknown>
+  );
+  if (isFsMarker(stored)) await removeMedia(stored);
   const tx = db.transaction([STORE_TRACKS, STORE_BLOBS], 'readwrite');
   tx.objectStore(STORE_TRACKS).delete(id);
   tx.objectStore(STORE_BLOBS).delete(id);
@@ -184,6 +138,7 @@ export async function deleteTrackAndBlob(id: string): Promise<void> {
 }
 
 export async function clearAllTracksAndBlobs(): Promise<void> {
+  await removeAllMedia();
   const db = await openAuraDb();
   const tx = db.transaction([STORE_TRACKS, STORE_BLOBS], 'readwrite');
   tx.objectStore(STORE_TRACKS).clear();
@@ -198,17 +153,14 @@ export async function clearAllTracksAndBlobs(): Promise<void> {
  * Fetches ONLY the requested track's Blob on demand so RAM usage stays minimal!
  */
 export async function getTrackBlobUrl(track: AuraTrack): Promise<string | null> {
-  if (track.isBuiltIn && track.builtInPreset) {
-    const blob = synthesizeBuiltInAudioBlob(track.builtInPreset);
-    return URL.createObjectURL(blob);
-  }
   const db = await openAuraDb();
   const tx = db.transaction([STORE_BLOBS], 'readonly');
-  const blob = await reqPromise(
-    tx.objectStore(STORE_BLOBS).get(track.id) as IDBRequest<Blob | undefined>
+  const stored = await reqPromise(
+    tx.objectStore(STORE_BLOBS).get(track.id) as IDBRequest<Blob | {fsPath: string} | undefined>
   );
-  if (!blob) return null;
-  return URL.createObjectURL(fixAudioBlob(blob, track.fname));
+  if (!stored) return null;
+  if (isFsMarker(stored)) return mediaUrl(stored);
+  return URL.createObjectURL(fixAudioBlob(stored, track.fname));
 }
 
 export function loadFavorites(): string[] {

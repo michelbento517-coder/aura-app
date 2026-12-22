@@ -1,4 +1,4 @@
-import React, {useMemo, useRef} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowDownAZ, ArrowLeft, MoreVertical, Plus, Search, Shuffle} from 'lucide-react';
 import {t, tCount} from '../../lib/i18n';
 import type {
@@ -9,6 +9,7 @@ import type {
   LangCode,
   SortMode,
 } from '../../types/aura';
+import {LETTERS, collate, collateByLetter, letterOf} from '../../lib/alphabet';
 import {AuraTrackArt} from './AuraTrackArt';
 
 interface AuraCategoryViewProps {
@@ -38,19 +39,129 @@ interface AuraCategoryViewProps {
   onSelectGroup: (field: 'artist' | 'album' | 'folder', value: string) => void;
 }
 
-const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
-
-function letterOf(s: string): string {
-  const first = (s || '#')[0]
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toUpperCase();
-  return /[A-Z]/.test(first) ? first : '#';
+interface AlphabetIndexProps {
+  letters: string[];
+  available: Set<string>;
+  onJump: (letter: string, smooth: boolean) => void;
+  /** Altura da barra superior fixa: a coluna de letras começa logo abaixo dela. */
+  topOffset: number;
 }
 
-function collate(a: string, b: string): number {
-  return String(a).localeCompare(String(b), undefined, {numeric: true, sensitivity: 'base'});
-}
+const AlphabetIndex: React.FC<AlphabetIndexProps> = ({letters, available, onJump, topOffset}) => {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const lastRef = useRef<string | null>(null);
+  const hideTimer = useRef<number | undefined>(undefined);
+  const [height, setHeight] = useState(0);
+  const [active, setActive] = useState<string | null>(null);
+
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    const update = () => setHeight(el.clientHeight);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      window.clearTimeout(hideTimer.current);
+    };
+  }, []);
+
+  // Pouco espaço: mostra só algumas letras (as outras viram pontos) em vez de sobrepor tudo.
+  const slot = height > 0 ? height / letters.length : 14;
+  const step = slot >= 11 ? 1 : slot >= 7 ? 2 : 3;
+
+  const letterAt = (clientY: number): string => {
+    const rect = trackRef.current!.getBoundingClientRect();
+    const i = Math.floor(((clientY - rect.top) / rect.height) * letters.length);
+    return letters[Math.min(letters.length - 1, Math.max(0, i))];
+  };
+
+  const fire = (letter: string, smooth: boolean) => {
+    window.clearTimeout(hideTimer.current);
+    setActive(letter);
+    onJump(letter, smooth);
+  };
+
+  return (
+    <div
+      role="group"
+      aria-label="A–Z"
+      style={{
+        position: 'sticky',
+        top: topOffset,
+        height: `calc(100dvh - ${topOffset}px)`,
+        alignSelf: 'flex-start',
+      }}
+      className="w-7 pt-2 pb-24 flex flex-col select-none touch-none"
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const l = letterAt(e.clientY);
+        lastRef.current = l;
+        fire(l, true);
+      }}
+      onPointerMove={(e) => {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        const l = letterAt(e.clientY);
+        if (l !== lastRef.current) {
+          lastRef.current = l;
+          fire(l, false);
+        }
+      }}
+      onPointerUp={(e) => {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+        lastRef.current = null;
+        hideTimer.current = window.setTimeout(() => setActive(null), 650);
+      }}
+      onPointerCancel={() => {
+        lastRef.current = null;
+        hideTimer.current = window.setTimeout(() => setActive(null), 250);
+      }}
+    >
+      <div ref={trackRef} className="relative flex-1 min-h-0 flex flex-col">
+        {active && (
+          <div
+            key={active}
+            aria-hidden="true"
+            style={{
+              backgroundColor: 'var(--aura-bg-elevated)',
+              borderColor: 'var(--aura-border)',
+              color: 'var(--aura-text)',
+            }}
+            className="aura-letter-pop absolute right-full mr-3 top-1/2 w-14 h-14 rounded-2xl border shadow-xl flex items-center justify-center text-2xl font-extrabold pointer-events-none z-30"
+          >
+            {active}
+          </div>
+        )}
+        {letters.map((l, i) => {
+          const isActive = active === l;
+          const has = available.has(l);
+          const show = i % step === 0 || isActive;
+          return (
+            <div
+              key={l}
+              aria-hidden="true"
+              className="flex-1 min-h-0 flex items-center justify-center text-[10px] leading-none font-bold"
+            >
+              <span
+                style={{
+                  transform: isActive ? 'scale(1.9)' : 'scale(1)',
+                  color: isActive ? 'var(--aura-text)' : 'var(--aura-text-muted)',
+                  opacity: isActive ? 1 : has ? 1 : 0.35,
+                }}
+                className="transition-transform duration-150 ease-out"
+              >
+                {show ? l : '·'}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 export const AuraCategoryView: React.FC<AuraCategoryViewProps> = ({
   category,
@@ -79,6 +190,19 @@ export const AuraCategoryView: React.FC<AuraCategoryViewProps> = ({
   onSelectGroup,
 }) => {
   const listRef = useRef<HTMLUListElement | null>(null);
+  const topBarRef = useRef<HTMLDivElement | null>(null);
+  const jumpTokenRef = useRef(0);
+  const [topOffset, setTopOffset] = useState(56);
+
+  useEffect(() => {
+    const el = topBarRef.current;
+    if (!el) return;
+    const update = () => setTopOffset(el.offsetHeight);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const visibleTracks = useMemo(() => tracks.filter((tr) => !tr.hidden), [tracks]);
 
@@ -104,9 +228,9 @@ export const AuraCategoryView: React.FC<AuraCategoryViewProps> = ({
     }
 
     const sorted = [...base];
-    if (sortMode === 0) sorted.sort((a, b) => collate(a.name, b.name));
-    else if (sortMode === 1) sorted.sort((a, b) => collate(b.name, a.name));
-    else if (sortMode === 2) sorted.sort((a, b) => collate(a.artist, b.artist) || collate(a.name, b.name));
+    if (sortMode === 0) sorted.sort((a, b) => collateByLetter(a.name, b.name));
+    else if (sortMode === 1) sorted.sort((a, b) => collateByLetter(b.name, a.name));
+    else if (sortMode === 2) sorted.sort((a, b) => collateByLetter(a.artist, b.artist) || collate(a.name, b.name));
     else sorted.sort((a, b) => b.added - a.added);
     return sorted;
   }, [category, favorites, group, openPlaylistId, playlists, sortMode, visibleTracks]);
@@ -125,7 +249,7 @@ export const AuraCategoryView: React.FC<AuraCategoryViewProps> = ({
     }
     return {
       field: field as 'artist' | 'album' | 'folder',
-      entries: [...map.entries()].sort((a, b) => collate(a[0], b[0])),
+      entries: [...map.entries()].sort((a, b) => collateByLetter(a[0], b[0])),
     };
   }, [activeList, activeTab, category, group]);
 
@@ -145,13 +269,54 @@ export const AuraCategoryView: React.FC<AuraCategoryViewProps> = ({
 
   const sortLabels = ['A-Z', 'Z-A', t(lang, 'artist'), t(lang, 'recentSort')];
 
-  const handleLetterJump = (letter: string) => {
-    if (!listRef.current) return;
-    const rows = [...listRef.current.querySelectorAll<HTMLElement>('li[data-letter]')];
-    const target =
-      rows.find((li) => li.dataset.letter === letter) ||
-      rows.find((li) => (li.dataset.letter || '') > letter);
-    target?.scrollIntoView({block: 'start'});
+  const indexEnabled =
+    !(category === 'playlists' && !openPlaylistId) &&
+    category !== 'added' &&
+    activeList.length > 0 &&
+    (Boolean(groupedItems) || sortMode !== 3);
+  const descending = !groupedItems && sortMode === 1;
+  const indexLetters = useMemo(() => (descending ? [...LETTERS].reverse() : LETTERS), [descending]);
+  const availableLetters = useMemo(() => {
+    const set = new Set<string>();
+    if (groupedItems) {
+      for (const [name] of groupedItems.entries) set.add(letterOf(name));
+    } else {
+      for (const tr of activeList) set.add(letterOf(sortMode === 2 ? tr.artist : tr.name));
+    }
+    return set;
+  }, [activeList, groupedItems, sortMode]);
+
+  const handleLetterJump = (letter: string, smooth: boolean) => {
+    const list = listRef.current;
+    if (!list) return;
+    const rows = [...list.querySelectorAll<HTMLElement>('li[data-letter]')];
+    // Letra sem músicas: vai para a próxima letra que tenha; depois da última, vai ao fim.
+    let target: HTMLElement | undefined;
+    for (let i = Math.max(0, indexLetters.indexOf(letter)); i < indexLetters.length && !target; i++) {
+      target = rows.find((li) => li.dataset.letter === indexLetters[i]);
+    }
+    if (!target) target = rows[rows.length - 1];
+    if (!target) return;
+    const place = (behavior: ScrollBehavior) => {
+      const top = target.getBoundingClientRect().top + window.scrollY - topOffset;
+      window.scrollTo({top: Math.max(0, top), behavior});
+    };
+    place(smooth ? 'smooth' : 'auto');
+    // As linhas fora da tela têm altura estimada; ao aparecerem podem deslocar o destino
+    // alguns pixels. Depois do salto, corrige a posição (só se nenhum outro salto começou).
+    const token = ++jumpTokenRef.current;
+    window.setTimeout(
+      () => {
+        if (jumpTokenRef.current !== token || !target.isConnected) return;
+        const off = target.getBoundingClientRect().top - topOffset;
+        if (Math.abs(off) > 2) place('auto');
+      },
+      smooth ? 800 : 250,
+    );
+    // Animação simples: a linha de destino pisca.
+    target.classList.remove('aura-row-flash');
+    void target.offsetWidth;
+    target.classList.add('aura-row-flash');
   };
 
   return (
@@ -162,6 +327,7 @@ export const AuraCategoryView: React.FC<AuraCategoryViewProps> = ({
     >
       {/* Top Bar */}
       <div
+        ref={topBarRef}
         style={{
           backgroundColor: 'var(--aura-header-bottom)',
           borderColor: 'var(--aura-border)',
@@ -257,7 +423,7 @@ export const AuraCategoryView: React.FC<AuraCategoryViewProps> = ({
 
       {/* Scrollable List + A-Z Index */}
       <div className="relative flex-1 flex min-h-0">
-        <div className="flex-1 overflow-y-auto no-scrollbar pb-28">
+        <div className="flex-1 pb-28">
           <ul ref={listRef} className="divide-y divide-[var(--aura-border)]">
             {category === 'playlists' && !openPlaylistId ? (
               <>
@@ -350,7 +516,7 @@ export const AuraCategoryView: React.FC<AuraCategoryViewProps> = ({
                     return (
                       <li
                         key={track.id}
-                        data-letter={letterOf(track.name)}
+                        data-letter={letterOf(sortMode === 2 ? track.artist : track.name)}
                         style={active ? {backgroundColor: 'var(--aura-surface-hover)'} : undefined}
                         className={`flex items-center gap-3 px-4 py-2.5 transition scroll-mt-14 ${
                           active ? '' : 'hover:bg-[var(--aura-surface)]'
@@ -391,7 +557,7 @@ export const AuraCategoryView: React.FC<AuraCategoryViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onOpenTrackMenu(track)}
-                          aria-label="Opções"
+                          aria-label={t(lang, 'options')}
                           className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-[var(--aura-text-muted)] hover:text-[var(--aura-text)] shrink-0"
                         >
                           <MoreVertical className="w-4 h-4" />
@@ -405,35 +571,14 @@ export const AuraCategoryView: React.FC<AuraCategoryViewProps> = ({
           </ul>
         </div>
 
-        {/* Lateral A-Z Jump Index */}
-        {!(category === 'playlists' && !openPlaylistId) && activeList.length > 0 && (
-          <div
-            className="w-6 py-2 flex flex-col justify-between items-center text-[9px] font-bold text-[var(--aura-text-muted)] select-none touch-none"
-            onPointerDown={(e) => {
-              const target = document.elementFromPoint(e.clientX, e.clientY);
-              if (target && target.textContent && target.textContent.length === 1) {
-                handleLetterJump(target.textContent);
-              }
-            }}
-            onPointerMove={(e) => {
-              if (!e.buttons) return;
-              const target = document.elementFromPoint(e.clientX, e.clientY);
-              if (target && target.textContent && target.textContent.length === 1) {
-                handleLetterJump(target.textContent);
-              }
-            }}
-          >
-            {LETTERS.map((l) => (
-              <button
-                key={l}
-                type="button"
-                onClick={() => handleLetterJump(l)}
-                className="leading-none py-0.5 hover:text-[var(--aura-text)]"
-              >
-                {l}
-              </button>
-            ))}
-          </div>
+        {/* Índice lateral A–Z */}
+        {indexEnabled && (
+          <AlphabetIndex
+            letters={indexLetters}
+            available={availableLetters}
+            onJump={handleLetterJump}
+            topOffset={topOffset}
+          />
         )}
       </div>
     </div>

@@ -1,6 +1,6 @@
 {
   "appId": "com.sonora.player",
-  "appName": "Sonora",
+  "appName": "Aura",
   "webDir": "dist",
   "backgroundColor": "#000000",
   "ios": { "contentInset": "never" }
