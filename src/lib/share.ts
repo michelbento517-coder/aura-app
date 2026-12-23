@@ -22,17 +22,3 @@ export async function saveTextFile(filename: string, text: string, mime = 'appli
     return false;
   }
 }
-
-/** Compartilha (app) ou copia (navegador) um texto. */
-export async function shareOrCopyText(title: string, text: string): Promise<boolean> {
-  try {
-    if (Capacitor.isNativePlatform()) {
-      await Share.share({title, text});
-      return true;
-    }
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}

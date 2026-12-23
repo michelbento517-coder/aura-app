@@ -2,23 +2,14 @@ import React, {useEffect, useState} from 'react';
 import {t} from '../../lib/i18n';
 import type {LangCode} from '../../types/aura';
 
-const SEEN_KEY = 'aura.splashDay';
+type Mode = 'full' | 'still';
 
-type Mode = 'full' | 'short' | 'still';
-
+/** Sempre a animação completa; só quem ativou "reduzir movimento" vê a versão parada. */
 function pickMode(): Mode {
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return 'still';
-  const today = new Date().toISOString().slice(0, 10);
-  try {
-    if (localStorage.getItem(SEEN_KEY) === today) return 'short';
-    localStorage.setItem(SEEN_KEY, today);
-  } catch {
-    /* sem armazenamento: mostra a versão completa */
-  }
-  return 'full';
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'still' : 'full';
 }
 
-const DURATION: Record<Mode, number> = {full: 3300, short: 1300, still: 900};
+const DURATION: Record<Mode, number> = {full: 3300, still: 900};
 
 /** Abertura do app: anéis → barras de equalizador → nome. Toque para pular. */
 export const AuraSplash: React.FC<{lang: LangCode}> = ({lang}) => {

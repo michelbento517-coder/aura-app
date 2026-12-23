@@ -4,6 +4,11 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   Check,
   Ban,
+  DatabaseBackup,
+  Download,
+  FileText,
+  ShieldCheck,
+  Upload,
   Disc,
   RotateCcw,
   FolderPlus,
@@ -46,6 +51,7 @@ import {AuraTrackPickerModal} from './components/aura/AuraTrackPickerModal';
 import {EqualizerPanel} from './components/EqualizerPanel';
 import {OfflineIndicator} from './components/OfflineIndicator';
 import {PWAInstallButton} from './components/PWAInstallButton';
+import {useOnlineStatus} from './hooks/useOnlineStatus';
 import {useAuraPlayer} from './hooks/useAuraPlayer';
 import {usePWAInstall} from './hooks/usePWAInstall';
 import {
@@ -69,11 +75,16 @@ import {
   saveTrackAndBlob,
   updateTrackMeta,
 } from './lib/auraDb';
-import {areAdsRemoved, initAds, onTrackChanged, openPrivacyOptions} from './lib/ads';
+import {
+  areAdsRemoved,
+  initAds,
+  isPrivacyOptionsRequired,
+  onTrackChanged,
+  openPrivacyOptions,
+} from './lib/ads';
 import {purchaseRemoveAds, restoreRemoveAds} from './lib/billing';
 import {buildBackup, parseBackup, restoreBackup} from './lib/backup';
-import {getErrorCount, getErrorReport} from './lib/errorLog';
-import {saveTextFile, shareOrCopyText} from './lib/share';
+import {saveTextFile} from './lib/share';
 import {DEFAULT_COVER_THEME, extractCoverTheme} from './lib/colorTint';
 import {formatDuration} from './lib/formatters';
 import {LANG_NAMES, resolveLang, SUPPORTED_LANGS, t, tCount} from './lib/i18n';
@@ -212,13 +223,15 @@ export default function App() {
 
   // ---- Anúncios (AdMob) -------------------------------------------------
   const [adsRemoved, setAdsRemovedState] = useState<boolean>(() => areAdsRemoved());
+  const [adPrivacyRequired, setAdPrivacyRequired] = useState(false);
+  const isOnline = useOnlineStatus();
   const playerRef = useRef(player);
   playerRef.current = player;
   const lastAdTrackIdRef = useRef<string | null>(null);
   const isNativeApp = Capacitor.isNativePlatform() || import.meta.env.VITE_PREVIEW === '1';
 
   useEffect(() => {
-    void initAds();
+    void initAds().then(() => setAdPrivacyRequired(isPrivacyOptionsRequired()));
   }, []);
 
   // Android 13+: sem esta permissão a notificação de mídia não aparece.
@@ -922,15 +935,6 @@ export default function App() {
     [favorites, lang, playlists, toast, tracks, updateSettings],
   );
 
-  const sendErrorReport = useCallback(async () => {
-    if (getErrorCount() === 0) {
-      toast(t(lang, 'errorReportNone'));
-      return;
-    }
-    const ok = await shareOrCopyText('Aura', getErrorReport(Capacitor.getPlatform()));
-    if (ok) toast(t(lang, 'errorReportCopied'));
-  }, [lang, toast]);
-
   const openSettingsSheet = useCallback(() => {
     setSheet({
       title: t(lang, 'settings'),
@@ -956,12 +960,16 @@ export default function App() {
           icon: <Moon className="w-4 h-4" />,
           onClick: openSleepMenu,
         },
-        {
-          id: 'show-hidden',
-          label: t(lang, 'showHidden'),
-          icon: <Check className="w-4 h-4" />,
-          onClick: () => void unhideAll(),
-        },
+        ...(tracks.some((tr) => tr.hidden)
+          ? [
+              {
+                id: 'show-hidden',
+                label: t(lang, 'showHidden'),
+                icon: <Check className="w-4 h-4" />,
+                onClick: () => void unhideAll(),
+              },
+            ]
+          : []),
         {
           id: 'lang',
           label: t(lang, 'language'),
@@ -982,36 +990,45 @@ export default function App() {
                 icon: <RotateCcw className="w-4 h-4" />,
                 onClick: () => void handleRestorePurchase(),
               },
+            ]
+          : []),
+        ...(isNativeApp && adPrivacyRequired
+          ? [
               {
                 id: 'ad-privacy',
                 label: t(lang, 'adPrivacyOptions'),
-                icon: <Globe className="w-4 h-4" />,
+                icon: <ShieldCheck className="w-4 h-4" />,
                 onClick: () => void openPrivacyOptions(),
               },
             ]
           : []),
         {
-          id: 'backup-export',
-          label: t(lang, 'backupExport'),
-          icon: <Globe className="w-4 h-4" />,
-          onClick: () => void exportBackup(),
-        },
-        {
-          id: 'backup-import',
-          label: t(lang, 'backupImport'),
-          icon: <Globe className="w-4 h-4" />,
-          onClick: () => backupInputRef.current?.click(),
-        },
-        {
-          id: 'error-report',
-          label: t(lang, 'errorReport'),
-          icon: <Globe className="w-4 h-4" />,
-          onClick: () => void sendErrorReport(),
+          id: 'backup',
+          label: t(lang, 'backup'),
+          icon: <DatabaseBackup className="w-4 h-4" />,
+          onClick: () =>
+            setSheet({
+              title: t(lang, 'backup'),
+              actions: [
+                {
+                  id: 'backup-export',
+                  label: t(lang, 'backupExport'),
+                  icon: <Download className="w-4 h-4" />,
+                  onClick: () => void exportBackup(),
+                },
+                {
+                  id: 'backup-import',
+                  label: t(lang, 'backupImport'),
+                  icon: <Upload className="w-4 h-4" />,
+                  onClick: () => backupInputRef.current?.click(),
+                },
+              ],
+            }),
         },
         {
           id: 'privacy',
           label: t(lang, 'privacyPolicy'),
-          icon: <Globe className="w-4 h-4" />,
+          icon: <ShieldCheck className="w-4 h-4" />,
           onClick: () => {
             setDocView({url: '/politica-de-privacidade.html', title: t(lang, 'privacyPolicy')});
           },
@@ -1019,17 +1036,9 @@ export default function App() {
         {
           id: 'terms',
           label: t(lang, 'termsOfUse'),
-          icon: <Globe className="w-4 h-4" />,
+          icon: <FileText className="w-4 h-4" />,
           onClick: () => {
             setDocView({url: '/termos-de-uso.html', title: t(lang, 'termsOfUse')});
-          },
-        },
-        {
-          id: 'licenses',
-          label: t(lang, 'openSourceLicenses'),
-          icon: <Globe className="w-4 h-4" />,
-          onClick: () => {
-            setDocView({url: '/licencas.html', title: t(lang, 'openSourceLicenses')});
           },
         },
         {
@@ -1061,9 +1070,9 @@ export default function App() {
       ],
     });
   }, [
+    adPrivacyRequired,
     adsRemoved,
     exportBackup,
-    sendErrorReport,
     handleRemoveAds,
     handleRestorePurchase,
     isNativeApp,
@@ -1074,6 +1083,7 @@ export default function App() {
     player,
     settings.playbackRate,
     toast,
+    tracks,
     unhideAll,
   ]);
 
@@ -1211,42 +1221,43 @@ export default function App() {
             {/* Aura Top Header Banner */}
             <header
               style={{'--aura-cover': `url("${currentCover}")`} as React.CSSProperties}
-              className="aura-header-backdrop rounded-b-[30px] px-5 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-5 flex flex-col justify-between gap-4 min-h-[280px] sm:min-h-[310px]"
+              className="aura-header-backdrop rounded-b-[30px] px-5 max-[399px]:px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-5 flex flex-col justify-between gap-4 min-h-[280px] sm:min-h-[310px]"
             >
               {/* Top Controls Row */}
               <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={openSettingsSheet}
-                  aria-label={t(lang, 'settings')}
-                  style={{
-                    backgroundColor: 'var(--aura-surface)',
-                    borderColor: 'var(--aura-border)',
-                  }}
-                  className="w-10 h-10 rounded-full border grid place-items-center hover:opacity-80 transition"
-                >
-                  <Settings className="w-4 h-4" />
-                </button>
-
-                <div className="flex items-center gap-2">
-                  <h1 className="font-display text-base font-bold tracking-wider">Aura</h1>
+                <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    onClick={openSettingsSheet}
+                    aria-label={t(lang, 'settings')}
+                    style={{
+                      backgroundColor: 'var(--aura-surface)',
+                      borderColor: 'var(--aura-border)',
+                    }}
+                    className="w-10 h-10 max-[399px]:w-9 max-[399px]:h-9 shrink-0 rounded-full border grid place-items-center hover:opacity-80 transition"
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+                  <h1 className="font-display text-base font-bold tracking-wider shrink-0">Aura</h1>
                   <OfflineIndicator />
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 max-[399px]:gap-1 shrink-0">
                   {!Capacitor.isNativePlatform() && <PWAInstallButton lang={lang} compact />}
-                  {isNativeApp && !adsRemoved && (
+                  {isNativeApp && !adsRemoved && isOnline && (
                     <button
                       type="button"
                       onClick={() => void handleRemoveAds()}
+                      aria-label={t(lang, 'removeAds')}
                       style={{
                         backgroundColor: 'var(--aura-surface)',
+                        borderColor: 'var(--aura-border)',
                         color: 'var(--aura-text)',
                       }}
-                      className="min-h-[38px] px-3 rounded-full text-xs font-bold inline-flex items-center gap-1 hover:opacity-80 transition whitespace-nowrap border"
+                      className="min-h-[38px] px-3 max-[399px]:px-2.5 rounded-full text-xs font-bold inline-flex items-center gap-1 hover:opacity-80 transition whitespace-nowrap border"
                     >
                       <Ban className="w-3.5 h-3.5" />
-                      <span>{t(lang, 'removeAds')}</span>
+                      <span className="max-[349px]:hidden">{t(lang, 'removeAdsShort')}</span>
                     </button>
                   )}
                   <button
@@ -1256,7 +1267,7 @@ export default function App() {
                       backgroundColor: 'var(--aura-accent)',
                       color: 'var(--aura-accent-fg)',
                     }}
-                    className="min-h-[38px] px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1 hover:opacity-90 transition whitespace-nowrap"
+                    className="min-h-[38px] px-3.5 max-[399px]:px-3 rounded-full text-xs font-bold inline-flex items-center gap-1 hover:opacity-90 transition whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{t(lang, 'add')}</span>
@@ -1269,7 +1280,7 @@ export default function App() {
                       backgroundColor: 'var(--aura-surface)',
                       borderColor: 'var(--aura-border)',
                     }}
-                    className="w-10 h-10 rounded-full border grid place-items-center hover:opacity-80 transition"
+                    className="w-10 h-10 max-[399px]:w-9 max-[399px]:h-9 shrink-0 rounded-full border grid place-items-center hover:opacity-80 transition"
                   >
                     <Search className="w-4 h-4" />
                   </button>

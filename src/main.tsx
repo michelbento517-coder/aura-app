@@ -4,9 +4,6 @@ import {Capacitor} from '@capacitor/core';
 import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
-import {installErrorLog} from './lib/errorLog';
-
-installErrorLog();
 
 if (!Capacitor.isNativePlatform() && import.meta.env.VITE_PREVIEW !== '1') {
   registerSW({immediate: true});

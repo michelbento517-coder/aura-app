@@ -1,5 +1,6 @@
 import {Capacitor} from '@capacitor/core';
 import {MediaSession as NativeMediaSession} from '@capgo/capacitor-media-session';
+import {DEFAULT_ART} from './defaultArt';
 
 /**
  * Controles do sistema (notificação, tela de bloqueio, fones/bluetooth).
@@ -26,9 +27,10 @@ export function setMetadata(meta: {
 }): void {
   if (native()) {
     // O plugin nativo só lê capas em data: ou http(s); blob: e caminhos locais não funcionam.
-    const artwork = meta.artwork.filter(
+    const usable = meta.artwork.filter(
       (a) => a.src.startsWith('data:') || /^https?:\/\/(?!localhost)/.test(a.src),
     );
+    const artwork = usable.length > 0 ? usable : [{src: DEFAULT_ART, sizes: '512x512', type: 'image/png'}];
     void NativeMediaSession.setMetadata({
       title: meta.title,
       artist: meta.artist,

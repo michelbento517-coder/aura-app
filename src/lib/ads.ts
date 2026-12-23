@@ -17,11 +17,11 @@ const IOS_USING_TEST_ID = IOS_INTERSTITIAL_ID.startsWith('ca-app-pub-39402560999
 /* Frequência (ajuste aqui)                                            */
 /* ------------------------------------------------------------------ */
 /** Mostrar um anúncio a cada N trocas de faixa. */
-const EVERY_N_TRACKS = 3;
+const EVERY_N_TRACKS = 1;
 /** Intervalo mínimo entre dois anúncios. */
-const MIN_GAP_MS = 90_000;
+const MIN_GAP_MS = 45_000;
 /** Espera depois de abrir o app antes do primeiro anúncio. */
-const FIRST_AD_DELAY_MS = 45_000;
+const FIRST_AD_DELAY_MS = 20_000;
 
 const ADS_REMOVED_KEY = 'aura.adsRemoved';
 
@@ -49,6 +49,7 @@ export function setAdsRemoved(value: boolean): void {
 /* ------------------------------------------------------------------ */
 let initPromise: Promise<void> | null = null;
 let canRequestAds = false;
+let privacyOptionsRequired = false;
 let adReady = false;
 let loading = false;
 let showing = false;
@@ -103,6 +104,7 @@ export function initAds(): Promise<void> {
         info = await AdMob.showConsentForm();
       }
       canRequestAds = info.canRequestAds !== false;
+      privacyOptionsRequired = String(info.privacyOptionsRequirementStatus) === 'REQUIRED';
 
       await AdMob.addListener(InterstitialAdPluginEvents.Loaded, () => {
         adReady = true;
@@ -154,6 +156,9 @@ export async function onTrackChanged(before: () => void, after: () => void): Pro
     finishShowing();
   }
 }
+
+/** Só em regiões que exigem (ex.: Europa): mostra a opção "Privacidade dos anúncios" no menu. */
+export const isPrivacyOptionsRequired = (): boolean => privacyOptionsRequired;
 
 /** Reabre o formulário de consentimento (opção de privacidade), quando disponível. */
 export async function openPrivacyOptions(): Promise<void> {

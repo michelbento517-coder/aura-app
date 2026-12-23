@@ -31,7 +31,7 @@ Edite `resources/icon.png` (1024x1024) e `resources/splash.png`, depois `npm run
 Depois de mudar o código web: `npm run cap:sync`.
 
 ## Termos, licença e privacidade
-- `LICENSE` (licença do software), `public/termos-de-uso.html`, `public/politica-de-privacidade.html` e `public/licencas.html` (bibliotecas de terceiros). Revise-os (nome, contato, lei aplicável) antes de publicar nas lojas.
+- `LICENSE` (licença proprietária do software), `public/termos-de-uso.html`, `public/politica-de-privacidade.html` e `public/licencas.html` (avisos de bibliotecas de terceiros, ligado a partir dos Termos de uso). Revise-os (nome, contato, lei aplicável) antes de publicar nas lojas.
 
 ## Anúncios (AdMob) e "Remover anúncios"
 - Código em `src/lib/ads.ts` (frequência no topo do arquivo) e `src/lib/billing.ts`.
@@ -51,4 +51,4 @@ Depois de mudar o código web: `npm run cap:sync`.
 
 ## Abertura animada
 `src/components/aura/AuraSplash.tsx` (+ estilos `.as-*` em `src/index.css`): anéis → barras de equalizador → nome.
-Versão completa (~3,3 s) na primeira abertura do dia, curta (~1,3 s) nas outras, estática com "reduzir movimento"; toque pula.
+Sempre a versão completa (~3,3 s); estática com "reduzir movimento"; toque pula. Tamanhos proporcionais à tela.

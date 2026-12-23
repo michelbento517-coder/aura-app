@@ -17,7 +17,7 @@ Marque cada item. O que falhar, anote o modelo do aparelho e a versão do sistem
 - [ ] Android: botão/gesto voltar fecha janelas e, na tela inicial, minimiza (sem fechar a música)
 
 ## Anúncios e compra
-- [ ] Anúncio aparece a cada 3 músicas, só com internet, e a música pausa/retoma
+- [ ] Anúncio aparece a cada troca de música (mín. 45 s entre anúncios), só com internet, e a música pausa/retoma
 - [ ] Formulário de consentimento (UE) e pedido de rastreamento (iOS) aparecem uma vez
 - [ ] Compra de teste "Remover anúncios" (conta de teste da loja): anúncios somem, "Restaurar compra" funciona após reinstalar
 - [ ] Usar o aparelho como "dispositivo de teste" no AdMob; não clicar nos próprios anúncios reais
@@ -25,6 +25,10 @@ Marque cada item. O que falhar, anote o modelo do aparelho e a versão do sistem
 ## Outros
 - [ ] Fila: reordenar, remover, tocar uma da lista
 - [ ] Exportar backup → reinstalar → adicionar as mesmas músicas → importar: playlists e favoritos voltam
-- [ ] Termos, privacidade e licenças abrem dentro do app e o voltar funciona
+- [ ] Termos de uso e privacidade abrem dentro do app e o voltar funciona
 - [ ] Idiomas: trocar para árabe (texto da direita para a esquerda) e conferir
-- [ ] Relatório de erros (Configurações) copia/compartilha o texto
+
+## Cabeçalho e abertura
+- [ ] Em iPhone pequeno: "Aura", "Sem ads", "Adicionar" e a lupa aparecem inteiros
+- [ ] Offline: o botão "Sem ads" some e aparece o aviso "Offline"
+- [ ] A abertura animada toca inteira (anéis, barras, nome) em toda abertura
