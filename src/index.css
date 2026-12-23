@@ -219,7 +219,7 @@ li[data-letter] {
 }
 
 /* Abertura do app (AuraSplash). Tudo é proporcional à largura da tela (--s), como na demonstração. */
-.as-root{--s:calc(min(100vw,55dvh)/210);position:fixed;inset:0;z-index:200;background:#000;overflow:hidden;transition:opacity .4s ease;touch-action:manipulation}
+.as-root{--s:calc(min(100vw,55vh)/210);position:fixed;inset:0;z-index:200;background:#000;overflow:hidden;transition:opacity .4s ease;touch-action:manipulation}
 .as-root.as-out{opacity:0;pointer-events:none}
 .as-ring,.as-dot,.as-bars,.as-title,.as-tag{position:absolute;left:50%;top:42%}
 .as-ring{width:calc(36*var(--s));height:calc(36*var(--s));margin:calc(-18*var(--s)) 0 0 calc(-18*var(--s));border:1.5px solid #7F77DD;border-radius:50%;opacity:0}
@@ -241,3 +241,7 @@ li[data-letter] {
 @keyframes as-bar{0%{opacity:0;transform:scaleY(0)}15%{opacity:1;transform:scaleY(.3)}35%{transform:scaleY(var(--h))}50%{transform:scaleY(.4)}68%{transform:scaleY(var(--h))}88%{opacity:1;transform:scaleY(.1)}100%{opacity:0;transform:scaleY(.1)}}
 @keyframes as-title{0%{opacity:0;letter-spacing:.5em}100%{opacity:1;letter-spacing:.12em}}
 @keyframes as-fade{0%{opacity:0}100%{opacity:.9}}
+
+/* Segurança contra "página mais larga que a tela" (o app não deve rolar para os lados) */
+html, body, #root { overflow-x: clip; max-width: 100%; }
+body { touch-action: manipulation; }

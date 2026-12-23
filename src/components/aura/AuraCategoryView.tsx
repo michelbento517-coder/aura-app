@@ -90,7 +90,7 @@ const AlphabetIndex: React.FC<AlphabetIndexProps> = ({letters, available, onJump
       style={{
         position: 'sticky',
         top: topOffset,
-        height: `calc(100dvh - ${topOffset}px)`,
+        height: `calc(100vh - ${topOffset}px)`,
         alignSelf: 'flex-start',
       }}
       className="w-7 pt-2 pb-24 flex flex-col select-none touch-none"
@@ -331,8 +331,9 @@ export const AuraCategoryView: React.FC<AuraCategoryViewProps> = ({
         style={{
           backgroundColor: 'var(--aura-header-bottom)',
           borderColor: 'var(--aura-border)',
+          paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))',
         }}
-        className="sticky top-0 z-20 backdrop-blur-md flex items-center justify-between px-4 py-3 border-b"
+        className="sticky top-0 z-20 backdrop-blur-md flex items-center justify-between px-4 pb-3 border-b"
       >
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -423,7 +424,7 @@ export const AuraCategoryView: React.FC<AuraCategoryViewProps> = ({
 
       {/* Scrollable List + A-Z Index */}
       <div className="relative flex-1 flex min-h-0">
-        <div className="flex-1 pb-28">
+        <div className="flex-1 min-w-0 pb-28">
           <ul ref={listRef} className="divide-y divide-[var(--aura-border)]">
             {category === 'playlists' && !openPlaylistId ? (
               <>

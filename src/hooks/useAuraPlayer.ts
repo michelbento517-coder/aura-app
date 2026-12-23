@@ -523,6 +523,9 @@ export function useAuraPlayer({
     sysMedia.setActionHandler('stop', () => pauseAudio());
     sysMedia.setActionHandler('previoustrack', () => playPreviousTrack());
     sysMedia.setActionHandler('nexttrack', () => playNextTrack(false));
+    // Sem botões de ±10 s: a tela de bloqueio mostra anterior/próxima.
+    sysMedia.setActionHandler('seekbackward', null);
+    sysMedia.setActionHandler('seekforward', null);
     sysMedia.setActionHandler('seekto', (d) => {
       if (d && typeof d.seekTime === 'number') seekTo(d.seekTime);
     });

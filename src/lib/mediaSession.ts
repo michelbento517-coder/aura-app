@@ -7,7 +7,15 @@ import {DEFAULT_ART} from './defaultArt';
  * - App Android/iOS: usa o plugin nativo (notificação de mídia real + Now Playing do iOS).
  * - Navegador: usa a Media Session API padrão.
  */
-export type SessionAction = 'play' | 'pause' | 'stop' | 'previoustrack' | 'nexttrack' | 'seekto';
+export type SessionAction =
+  | 'play'
+  | 'pause'
+  | 'stop'
+  | 'previoustrack'
+  | 'nexttrack'
+  | 'seekto'
+  | 'seekbackward'
+  | 'seekforward';
 export type SessionHandler = (details: {seekTime?: number | null}) => void;
 export interface SessionArtwork {
   src: string;
@@ -15,7 +23,9 @@ export interface SessionArtwork {
   type?: string;
 }
 
-const native = (): boolean => Capacitor.isNativePlatform();
+// Android: plugin nativo (notificação de mídia). iOS: a Media Session do próprio WebKit,
+// que já cuida da capa, dos botões anterior/próxima e da barra de progresso na tela de bloqueio.
+const native = (): boolean => Capacitor.getPlatform() === 'android';
 const web = (): boolean => typeof navigator !== 'undefined' && 'mediaSession' in navigator;
 const ignore = (): void => {};
 

@@ -32,3 +32,10 @@ Marque cada item. O que falhar, anote o modelo do aparelho e a versão do sistem
 - [ ] Em iPhone pequeno: "Aura", "Sem ads", "Adicionar" e a lupa aparecem inteiros
 - [ ] Offline: o botão "Sem ads" some e aparece o aviso "Offline"
 - [ ] A abertura animada toca inteira (anéis, barras, nome) em toda abertura
+
+## Largura da tela e tela de bloqueio
+- [ ] Com títulos muito longos, a lista não rola para os lados e o menu ⋮ e o índice A–Z aparecem
+- [ ] Não dá para dar zoom com os dedos nem arrastar a tela para os lados
+- [ ] Ao rolar, o título da lista fica abaixo da barra de status (hora/bateria)
+- [ ] iPhone, tela de bloqueio: aparecem capa, título, anterior/próxima (e não ±10 s) e a barra de progresso
+- [ ] Android, tela de bloqueio e notificação: capa, título e botões
