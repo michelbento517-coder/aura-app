@@ -1,6 +1,11 @@
 name: Build apps
 on:
   workflow_dispatch:
+    inputs:
+      ios:
+        description: 'Gerar também o iOS aqui (os Macs do GitHub estão instáveis; prefira o Codemagic)'
+        type: boolean
+        default: false
   push:
     tags: ['v*']
 
@@ -25,6 +30,7 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
   ios:
+    if: ${{ inputs.ios }}
     # Gera um .ipa SEM assinatura. Assine e instale no iPhone pelo Windows com o Sideloadly (Apple ID gratuito).
     # macos-15 em vez de macos-latest (que hoje é o macos-26, com pouca capacidade e fila longa).
     runs-on: macos-15
