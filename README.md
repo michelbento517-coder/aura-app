@@ -56,3 +56,7 @@ Sempre a versão completa (~3,3 s); estática com "reduzir movimento"; toque pul
 ## Anúncios: builds de teste x publicação
 - Builds do workflow **Build apps** (APK/IPA de teste) usam os anúncios de exemplo da Google, mostram mensagens "Ads: ..." com o que está acontecendo e têm o item **Testar anúncio agora** em Configurações.
 - As builds de publicação (**Release Android**, App Store) usam os IDs reais (`src/lib/ads.ts`).
+
+## iOS sem Mac: GitHub ou Codemagic
+- GitHub Actions (**Build apps**) gera o APK e o `.ipa`, mas desde nov/2026 os Macs gratuitos do GitHub ficam sem capacidade e o job do iOS pode falhar com "não foi adquirido pelo Runner".
+- Alternativa: Codemagic, workflow **Aura iOS (Sideloadly, sem assinatura)** em `codemagic.yaml` (gera o mesmo `Aura.ipa`).

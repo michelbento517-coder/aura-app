@@ -1,4 +1,44 @@
 workflows:
+  # --- Gera o Aura.ipa SEM assinatura, para instalar pelo Sideloadly (não precisa de conta Apple paga) ---
+  ios-sideload:
+    name: Aura iOS (Sideloadly, sem assinatura)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      node: 22
+      xcode: latest
+      cocoapods: default
+      vars:
+        VITE_ADS_TEST: "1"   # anúncios de exemplo da Google (build de teste)
+    scripts:
+      - name: Instalar dependências, testar e compilar o site
+        script: |
+          npm ci
+          npm test
+          npm run build
+      - name: Sincronizar Capacitor (instala os pods)
+        script: npx cap sync ios
+      - name: Compilar para iPhone (sem assinatura)
+        script: |
+          xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release \
+            -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Empacotar .ipa
+        script: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qr Aura.ipa Payload
+    artifacts:
+      - Aura.ipa
+    publishing:
+      email:
+        recipients:
+          - michelbento517@gmail.com
+        notify:
+          success: true
+          failure: true
+
+  # --- App Store / TestFlight (precisa de conta Apple Developer paga) ---
   ios:
     name: Aura iOS
     instance_type: mac_mini_m2
