@@ -26,7 +26,9 @@ jobs:
 
   ios:
     # Gera um .ipa SEM assinatura. Assine e instale no iPhone pelo Windows com o Sideloadly (Apple ID gratuito).
-    runs-on: macos-latest
+    # macos-15 em vez de macos-latest (que hoje é o macos-26, com pouca capacidade e fila longa).
+    runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
