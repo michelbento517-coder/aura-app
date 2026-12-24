@@ -57,6 +57,8 @@ export function setAdsRemoved(value: boolean): void {
 let initPromise: Promise<void> | null = null;
 let canRequestAds = false;
 let privacyOptionsRequired = false;
+// Se não foi possível consultar o consentimento, pedimos só anúncios NÃO personalizados.
+let consentUnknown = false;
 let adReady = false;
 let loading = false;
 let showing = false;
@@ -85,7 +87,7 @@ async function prepare(): Promise<void> {
   if (loading || adReady || !canRequestAds || areAdsRemoved()) return;
   loading = true;
   try {
-    await AdMob.prepareInterstitial({adId: adId(), isTesting: useTestAds()});
+    await AdMob.prepareInterstitial({adId: adId(), isTesting: useTestAds(), npa: consentUnknown});
   } catch (err) {
     dbg(`Erro ao preparar: ${String((err as {message?: string})?.message ?? err)}`);
     loading = false;
@@ -115,17 +117,29 @@ export function initAds(): Promise<void> {
       dbg('AdMob iniciado');
 
       if (Capacitor.getPlatform() === 'ios') {
-        const att = await AdMob.trackingAuthorizationStatus();
-        if (att.status === 'notDetermined') await AdMob.requestTrackingAuthorization();
+        try {
+          const att = await AdMob.trackingAuthorizationStatus();
+          if (att.status === 'notDetermined') await AdMob.requestTrackingAuthorization();
+        } catch {
+          /* sem a permissão de rastreamento os anúncios continuam, só não personalizados */
+        }
       }
 
-      let info = await AdMob.requestConsentInfo();
-      if (info.isConsentFormAvailable && info.status === AdmobConsentStatus.REQUIRED) {
-        info = await AdMob.showConsentForm();
+      // O consentimento (formulário de privacidade da Google) nunca deve impedir os anúncios:
+      // se a consulta falhar, seguimos com anúncios não personalizados.
+      try {
+        let info = await AdMob.requestConsentInfo();
+        if (info.isConsentFormAvailable && info.status === AdmobConsentStatus.REQUIRED) {
+          info = await AdMob.showConsentForm();
+        }
+        canRequestAds = info.canRequestAds !== false;
+        privacyOptionsRequired = String(info.privacyOptionsRequirementStatus) === 'REQUIRED';
+        dbg(`Consentimento: ${String(info.status)} · pode anunciar: ${canRequestAds}`);
+      } catch (err) {
+        consentUnknown = true;
+        canRequestAds = true;
+        dbg(`Consentimento indisponível (${String((err as {message?: string})?.message ?? err)}): anúncios não personalizados`);
       }
-      canRequestAds = info.canRequestAds !== false;
-      dbg(`Consentimento: ${String(info.status)} · pode anunciar: ${canRequestAds}`);
-      privacyOptionsRequired = String(info.privacyOptionsRequirementStatus) === 'REQUIRED';
 
       if (!listenersAdded) {
         listenersAdded = true;
