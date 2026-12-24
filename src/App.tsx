@@ -76,11 +76,14 @@ import {
   updateTrackMeta,
 } from './lib/auraDb';
 import {
+  TEST_BUILD,
   areAdsRemoved,
+  debugShowAd,
   initAds,
   isPrivacyOptionsRequired,
   onTrackChanged,
   openPrivacyOptions,
+  setAdDebug,
 } from './lib/ads';
 import {purchaseRemoveAds, restoreRemoveAds} from './lib/billing';
 import {buildBackup, parseBackup, restoreBackup} from './lib/backup';
@@ -231,8 +234,9 @@ export default function App() {
   const isNativeApp = Capacitor.isNativePlatform() || import.meta.env.VITE_PREVIEW === '1';
 
   useEffect(() => {
+    if (TEST_BUILD) setAdDebug((msg) => toast(`Ads: ${msg}`));
     void initAds().then(() => setAdPrivacyRequired(isPrivacyOptionsRequired()));
-  }, []);
+  }, [toast]);
 
   // Android 13+: sem esta permissão a notificação de mídia não aparece.
   useEffect(() => {
@@ -989,6 +993,20 @@ export default function App() {
                 label: t(lang, 'restorePurchase'),
                 icon: <RotateCcw className="w-4 h-4" />,
                 onClick: () => void handleRestorePurchase(),
+              },
+            ]
+          : []),
+        ...(isNativeApp && TEST_BUILD
+          ? [
+              {
+                id: 'test-ad',
+                label: 'Testar anúncio agora',
+                icon: <Ban className="w-4 h-4" />,
+                onClick: () =>
+                  void debugShowAd(
+                    () => playerRef.current.pauseAudio(),
+                    () => void playerRef.current.playAudio(),
+                  ),
               },
             ]
           : []),

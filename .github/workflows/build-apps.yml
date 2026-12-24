@@ -16,6 +16,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run cap:sync
+        env:
+          VITE_ADS_TEST: '1'
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
@@ -31,6 +33,8 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run cap:sync
+        env:
+          VITE_ADS_TEST: '1'
       - name: Compilar para iPhone (sem assinatura)
         run: |
           xcodebuild -workspace ios/App/App.xcworkspace -scheme App -configuration Release \

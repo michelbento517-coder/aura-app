@@ -8,6 +8,13 @@ import {AdMob, AdmobConsentStatus, InterstitialAdPluginEvents} from '@capacitor-
 // (O ID de aplicação ca-app-pub-8457965745929922~9661073373 também está no AndroidManifest.xml.)
 const ANDROID_INTERSTITIAL_ID = 'ca-app-pub-8457965745929922/6595751328';
 
+// Builds de TESTE (as que o workflow "Build apps" gera) usam os anúncios de exemplo da Google:
+// eles sempre aparecem e não há risco de cliques inválidos na sua conta. As builds de
+// publicação (Release Android / App Store) usam os IDs reais.
+export const TEST_BUILD = import.meta.env.VITE_ADS_TEST === '1';
+const SAMPLE_ANDROID_INTERSTITIAL = 'ca-app-pub-3940256099942544/1033173712';
+const SAMPLE_IOS_INTERSTITIAL = 'ca-app-pub-3940256099942544/4411468910';
+
 // iOS: IDs reais da sua conta AdMob.
 // (O ID de aplicação ca-app-pub-8457965745929922~6438248278 também está em ios/App/App/Info.plist.)
 const IOS_INTERSTITIAL_ID = 'ca-app-pub-8457965745929922/8479601028';
@@ -19,9 +26,9 @@ const IOS_USING_TEST_ID = IOS_INTERSTITIAL_ID.startsWith('ca-app-pub-39402560999
 /** Mostrar um anúncio a cada N trocas de faixa. */
 const EVERY_N_TRACKS = 1;
 /** Intervalo mínimo entre dois anúncios. */
-const MIN_GAP_MS = 45_000;
+const MIN_GAP_MS = TEST_BUILD ? 15_000 : 45_000;
 /** Espera depois de abrir o app antes do primeiro anúncio. */
-const FIRST_AD_DELAY_MS = 20_000;
+const FIRST_AD_DELAY_MS = TEST_BUILD ? 3_000 : 20_000;
 
 const ADS_REMOVED_KEY = 'aura.adsRemoved';
 
@@ -58,17 +65,29 @@ let tracksSinceAd = 0;
 const startedAt = Date.now();
 let afterClose: (() => void) | null = null;
 
-const adId = (): string =>
-  Capacitor.getPlatform() === 'ios' ? IOS_INTERSTITIAL_ID : ANDROID_INTERSTITIAL_ID;
+const adId = (): string => {
+  const ios = Capacitor.getPlatform() === 'ios';
+  if (TEST_BUILD) return ios ? SAMPLE_IOS_INTERSTITIAL : SAMPLE_ANDROID_INTERSTITIAL;
+  return ios ? IOS_INTERSTITIAL_ID : ANDROID_INTERSTITIAL_ID;
+};
 
-const useTestAds = (): boolean => Capacitor.getPlatform() === 'ios' && IOS_USING_TEST_ID;
+const useTestAds = (): boolean => TEST_BUILD || (Capacitor.getPlatform() === 'ios' && IOS_USING_TEST_ID);
+
+// Só as builds de teste mostram mensagens do que está acontecendo com os anúncios.
+let debugFn: ((msg: string) => void) | null = null;
+export function setAdDebug(fn: ((msg: string) => void) | null): void {
+  debugFn = TEST_BUILD ? fn : null;
+}
+const dbg = (msg: string): void => debugFn?.(msg);
+let listenersAdded = false;
 
 async function prepare(): Promise<void> {
   if (loading || adReady || !canRequestAds || areAdsRemoved()) return;
   loading = true;
   try {
     await AdMob.prepareInterstitial({adId: adId(), isTesting: useTestAds()});
-  } catch {
+  } catch (err) {
+    dbg(`Erro ao preparar: ${String((err as {message?: string})?.message ?? err)}`);
     loading = false;
     window.setTimeout(() => void prepare(), 30_000);
   }
@@ -92,7 +111,8 @@ export function initAds(): Promise<void> {
   if (initPromise) return initPromise;
   initPromise = (async () => {
     try {
-      await AdMob.initialize({initializeForTesting: false});
+      await AdMob.initialize({initializeForTesting: TEST_BUILD});
+      dbg('AdMob iniciado');
 
       if (Capacitor.getPlatform() === 'ios') {
         const att = await AdMob.trackingAuthorizationStatus();
@@ -104,22 +124,33 @@ export function initAds(): Promise<void> {
         info = await AdMob.showConsentForm();
       }
       canRequestAds = info.canRequestAds !== false;
+      dbg(`Consentimento: ${String(info.status)} · pode anunciar: ${canRequestAds}`);
       privacyOptionsRequired = String(info.privacyOptionsRequirementStatus) === 'REQUIRED';
 
-      await AdMob.addListener(InterstitialAdPluginEvents.Loaded, () => {
-        adReady = true;
-        loading = false;
-      });
-      await AdMob.addListener(InterstitialAdPluginEvents.FailedToLoad, () => {
-        adReady = false;
-        loading = false;
-        window.setTimeout(() => void prepare(), 30_000);
-      });
-      await AdMob.addListener(InterstitialAdPluginEvents.Dismissed, finishShowing);
-      await AdMob.addListener(InterstitialAdPluginEvents.FailedToShow, finishShowing);
+      if (!listenersAdded) {
+        listenersAdded = true;
+        await AdMob.addListener(InterstitialAdPluginEvents.Loaded, () => {
+          adReady = true;
+          loading = false;
+          dbg('Anúncio carregado');
+        });
+        await AdMob.addListener(InterstitialAdPluginEvents.FailedToLoad, (error) => {
+          adReady = false;
+          loading = false;
+          dbg(`Falha ao carregar: ${error?.message ?? '?'} (código ${error?.code ?? '?'})`);
+          window.setTimeout(() => void prepare(), 30_000);
+        });
+        await AdMob.addListener(InterstitialAdPluginEvents.Showed, () => dbg('Anúncio exibido'));
+        await AdMob.addListener(InterstitialAdPluginEvents.Dismissed, finishShowing);
+        await AdMob.addListener(InterstitialAdPluginEvents.FailedToShow, (error) => {
+          dbg(`Falha ao exibir: ${error?.message ?? '?'}`);
+          finishShowing();
+        });
+      }
 
       await prepare();
-    } catch {
+    } catch (err) {
+      dbg(`Erro ao iniciar: ${String((err as {message?: string})?.message ?? err)}`);
       initPromise = null; // tenta de novo na próxima vez
     }
   })();
@@ -135,7 +166,10 @@ export async function onTrackChanged(before: () => void, after: () => void): Pro
   if (!isNative() || areAdsRemoved() || showing) return;
   tracksSinceAd += 1;
 
-  if (!navigator.onLine) return;
+  if (!navigator.onLine) {
+    dbg('Sem internet: sem anúncio');
+    return;
+  }
   if (Date.now() - startedAt < FIRST_AD_DELAY_MS) return;
   if (tracksSinceAd < EVERY_N_TRACKS) return;
   if (lastShownAt && Date.now() - lastShownAt < MIN_GAP_MS) return;
@@ -143,6 +177,7 @@ export async function onTrackChanged(before: () => void, after: () => void): Pro
   await initAds();
   if (!canRequestAds) return;
   if (!adReady) {
+    dbg('Anúncio ainda não carregado: tentando de novo');
     void prepare();
     return;
   }
@@ -168,5 +203,29 @@ export async function openPrivacyOptions(): Promise<void> {
     await AdMob.showConsentForm();
   } catch {
     /* indisponível */
+  }
+}
+
+/** Só em builds de teste: carrega e mostra um anúncio agora, sem esperar a troca de faixa. */
+export async function debugShowAd(before: () => void, after: () => void): Promise<void> {
+  if (!TEST_BUILD || !isNative()) return;
+  await initAds();
+  if (!canRequestAds) {
+    dbg('Não pode anunciar (consentimento)');
+    return;
+  }
+  if (!adReady) {
+    dbg('Carregando anúncio...');
+    void prepare();
+    for (let i = 0; i < 20 && !adReady; i++) await new Promise((r) => window.setTimeout(r, 500));
+  }
+  if (!adReady) return;
+  showing = true;
+  afterClose = after;
+  try {
+    before();
+    await AdMob.showInterstitial();
+  } catch {
+    finishShowing();
   }
 }

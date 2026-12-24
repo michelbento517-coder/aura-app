@@ -52,3 +52,7 @@ Depois de mudar o código web: `npm run cap:sync`.
 ## Abertura animada
 `src/components/aura/AuraSplash.tsx` (+ estilos `.as-*` em `src/index.css`): anéis → barras de equalizador → nome.
 Sempre a versão completa (~3,3 s); estática com "reduzir movimento"; toque pula. Tamanhos proporcionais à tela.
+
+## Anúncios: builds de teste x publicação
+- Builds do workflow **Build apps** (APK/IPA de teste) usam os anúncios de exemplo da Google, mostram mensagens "Ads: ..." com o que está acontecendo e têm o item **Testar anúncio agora** em Configurações.
+- As builds de publicação (**Release Android**, App Store) usam os IDs reais (`src/lib/ads.ts`).
